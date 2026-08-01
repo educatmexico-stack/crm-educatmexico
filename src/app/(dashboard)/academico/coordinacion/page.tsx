@@ -1,4 +1,5 @@
-import { EmployeeData } from "@/app/page";
+// src/app/(dashboard)/academico/coordinacion/page.tsx
+import { currentUser } from '@clerk/nextjs/server';
 import { getTodosProfesores } from "@/lib/appsScript";
 
 interface ProfesorConGrupos {
@@ -7,8 +8,13 @@ interface ProfesorConGrupos {
   grupos: { Grupo_ID: string; Idioma: string; Modulo: number }[];
 }
 
-export default async function CoordinatorDashboard({ data }: { data: EmployeeData }) {
-  const response = await getTodosProfesores(data.email);
+export default async function CoordinatorDashboard() {
+  // 1. Obtenemos el usuario de Clerk en lugar de recibirlo por props
+  const user = await currentUser();
+  const email = user?.emailAddresses[0]?.emailAddress ?? '';
+
+  // 2. Ejecutamos la petición
+  const response = await getTodosProfesores(email);
   const profesores: ProfesorConGrupos[] = response?.data ?? [];
   const gruposSinProfesor = 0; // pendiente: calcular cuando exista endpoint de grupos totales
 
