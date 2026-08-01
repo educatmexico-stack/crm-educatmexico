@@ -7,6 +7,8 @@ export const ROLE_PERMISSIONS = {
 } as const;
 
 export function hasPermission(role: string, permission: string) {
-  return ROLE_PERMISSIONS[role as keyof typeof ROLE_PERMISSIONS]?.includes("*") ||
-    ROLE_PERMISSIONS[role as keyof typeof ROLE_PERMISSIONS]?.includes(permission as never);
+  const permisos = ROLE_PERMISSIONS[role as keyof typeof ROLE_PERMISSIONS] as
+    | readonly string[]
+    | undefined;
+  return permisos?.includes("*") || permisos?.includes(permission);
 }
