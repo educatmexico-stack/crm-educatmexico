@@ -1,4 +1,4 @@
-import { SignIn } from "@clerk/nextjs";
+import { SignIn, ClerkLoading, ClerkLoaded } from "@clerk/nextjs";
 
 export default function SignInPage() {
   return (
@@ -49,11 +49,25 @@ export default function SignInPage() {
           />
         </div>
         
-        {/* Footer de soporte */}
-        <p className="mt-12 text-xs text-gray-400 text-center animate-[fadeUp_0.8s_ease-out_both]" style={{ animationDelay: '0.4s' }}>
-          ¿Problemas para acceder? Contacta a Soporte Técnico. <br/>
-          &copy; {new Date().getFullYear()} EducaT México.
-        </p>
+        {/* Footer de soporte con estado de carga */}
+        <ClerkLoading>
+          <div className="mt-12 flex items-center gap-2 text-xs text-gray-400 animate-pulse">
+            <span className="w-1.5 h-1.5 bg-[var(--yellow)] rounded-full animate-bounce [animation-delay:-0.3s]"></span>
+            <span className="w-1.5 h-1.5 bg-[var(--yellow)] rounded-full animate-bounce [animation-delay:-0.15s]"></span>
+            <span className="w-1.5 h-1.5 bg-[var(--yellow)] rounded-full animate-bounce"></span>
+            <span className="ml-1">Cargando portal seguro...</span>
+          </div>
+        </ClerkLoading>
+
+        <ClerkLoaded>
+          <p 
+            className="mt-12 text-xs text-gray-400 text-center animate-[fadeUp_0.8s_ease-out_both]" 
+            style={{ animationDelay: '0.4s' }}
+          >
+            ¿Problemas para acceder? Contacta a Soporte Técnico. <br/>
+            &copy; {new Date().getFullYear()} EducaT México.
+          </p>
+        </ClerkLoaded>
         
       </div>
     </div>

@@ -19,7 +19,7 @@ function obtenerEstiloLog(descripcion: string) {
   return { color: 'bg-blue-500', icon: 'fa-pen', ring: 'ring-blue-50' };
 }
 
-// Función para limpiar la fecha que viene de Sheets
+// Función para limpiar la fecha que viene de la base
 function formatearFechaLog(fechaStr: string) {
   if (!fechaStr) return 'Reciente';
   try {

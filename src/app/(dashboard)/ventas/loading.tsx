@@ -1,8 +1,45 @@
-// src/app/(dashboard)/ventas/loading.tsx
+"use client";
+
+import { useEffect, useState } from "react";
+
+const MENSAJES = [
+  "Cargando panel de ventas...",
+  "Conectando con la base de datos...",
+  "Sincronizando información...",
+  "Casi listo...",
+];
+
 export default function LoadingVentasDashboard() {
+  const [mensajeIndex, setMensajeIndex] = useState(0);
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setMensajeIndex((prev) => Math.min(prev + 1, MENSAJES.length - 1));
+    }, 2500);
+    return () => clearInterval(interval);
+  }, []);
+
+
   return (
-    <div className="bg-[#F8FAFC] min-h-[calc(100vh-4rem)] p-6 md:p-10 font-sans w-full rounded-tl-3xl animate-pulse">
-      
+     <div
+      className="bg-[#F8FAFC] min-h-[calc(100vh-4rem)] p-6 md:p-10 font-sans w-full rounded-tl-3xl animate-pulse relative"
+      aria-busy="true"
+    >
+      {/* Live region accesible, oculto visualmente */}
+      <div role="status" aria-live="polite" className="sr-only">
+        {MENSAJES[mensajeIndex]}
+      </div>
+
+      {/* Badge flotante visible */}
+      <div className="fixed bottom-6 right-6 z-50 bg-white shadow-lg border border-slate-200 rounded-full px-4 py-2 flex items-center gap-2">
+        <span className="w-2 h-2 rounded-full bg-indigo-500 animate-ping"></span>
+        <span className="text-sm text-slate-600 font-medium">
+          {MENSAJES[mensajeIndex]}
+        </span>
+      </div>
+
+      <div aria-hidden="true">
+
       {/* Skeleton del Botón de Retroceso */}
       <div className="mb-6">
         <div className="h-4 w-40 bg-slate-200 rounded"></div>
@@ -64,6 +101,7 @@ export default function LoadingVentasDashboard() {
         </div>
         
       </div>
+    </div>
     </div>
   );
 }
