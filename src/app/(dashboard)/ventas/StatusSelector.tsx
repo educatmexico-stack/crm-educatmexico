@@ -15,6 +15,7 @@ const OPCIONES_STATUS = [
   'Inscrito',
   'Congelado',
   'Descartado',
+  'Prueba enviada'
 ];
 
 const ESTADOS_AUTOMATICOS = ['Brochure Enviado', 'Seguimiento1', 'Seguimiento2', 'Seguimiento3'];
@@ -29,6 +30,7 @@ const ESTILOS_STATUS: Record<string, string> = {
   'Inscrito': 'bg-green-50 border-green-200 text-green-700 font-bold',
   'Congelado': 'bg-slate-100 border-slate-300 text-slate-500',
   'Descartado': 'bg-red-50 border-red-200 text-red-700',
+  'Prueba enviada': 'bg-pink-50 border-blue-200 text-blue-700'
 };
 
 export function StatusSelector({ idLead, statusActual }: { idLead: string; statusActual: string }) {

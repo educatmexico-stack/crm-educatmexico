@@ -12,7 +12,7 @@ import { ConfirmModal } from '@/components/ConfirmModal';
 
 const OPCIONES_STATUS = [
   'Nuevo', 'Brochure Enviado', 'Seguimiento1', 'Seguimiento2',
-  'Seguimiento3', 'Listo para inscribir', 'Inscrito', 'Congelado', 'Descartado',
+  'Seguimiento3', 'Listo para inscribir', 'Inscrito', 'Congelado', 'Descartado','Prueba enviada'
 ];
 
 const ESTADOS_AUTOMATICOS = ['Brochure Enviado', 'Seguimiento1', 'Seguimiento2', 'Seguimiento3'];
