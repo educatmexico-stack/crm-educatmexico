@@ -1,7 +1,7 @@
 // src/app/(dashboard)/ventas/inscritos/page.tsx
-import { currentUser } from '@clerk/nextjs/server';
+import { requirePageRole } from '@/lib/authz';
 import { BotonAtrasDinamico } from '@/components/BotonAtrasDinamico';
-import { getInscritos } from '@/lib/appsScript';
+import { getInscritosCrm } from '@/lib/crmData';
 import { RegenerarBookletButton } from '@/components/RegenerarBookletButton';
 
 function iniciales(nombre: string, apellido: string) {
@@ -20,12 +20,10 @@ function formatearFecha(cadenaFecha: string) {
 }
 
 export default async function InscritosPage() {
-  const user = await currentUser();
-  const email = user?.emailAddresses[0]?.emailAddress ?? '';
-  const rol = (user?.publicMetadata?.rol as string) || 'Asesor';
-  const esAdmin = rol === 'Administrador' || rol === 'Gerente_Ventas';
+  const employee = await requirePageRole(['Administrador', 'Gerente_Ventas', 'Asesor']);
+  const esAdmin = employee.role === 'Administrador' || employee.role === 'Gerente_Ventas';
 
-  const response = await getInscritos(email, esAdmin);
+  const response = await getInscritosCrm(employee.name, esAdmin);
   const inscritos = response?.data ?? [];
 
   return (

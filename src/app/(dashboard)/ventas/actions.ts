@@ -1,14 +1,18 @@
 // src/app/(dashboard)/ventas/actions.ts
 'use server';
 
-import { currentUser } from '@clerk/nextjs/server';
 import { revalidatePath } from 'next/cache';
+import { authorizeAction } from '@/lib/authz';
+import { fetchAppsScript } from '@/lib/appsScript';
+import {
+  addLeadNoteInDb,
+  createManualLeadInDb,
+  generateEnrollmentLinkInDb,
+  getActiveAdvisorsFromDb,
+  reassignLeadInDb,
+  updateLeadStatusInDb,
+} from '@/lib/db';
 
-const SCRIPT_URL = process.env.APPS_SCRIPT_URL;
-
-// actions.ts
-// src/app/(dashboard)/ventas/actions.ts
-// actions.ts
 export type ScriptResult = {
   status: 'success' | 'error';
   message?: string;
@@ -17,98 +21,105 @@ export type ScriptResult = {
   [key: string]: unknown;
 };
 
-// Tipo específico para esta acción, que sí conoce "link"
 export type LinkInscripcionResult = ScriptResult & { link?: string };
 
-/**
- * Helper centralizado para llamar a Apps Script.
- * Atrapa errores de red, timeout, JSON malformado o HTML de error de Google,
- * y siempre devuelve un objeto { status, message } consumible por el frontend.
- */
-async function postToScript(payload: Record<string, unknown>): Promise<ScriptResult> {
-  if (!SCRIPT_URL) {
-    return { status: 'error', message: 'El servidor no está configurado correctamente. Contacta a Administración.' };
+const VENTAS_ROLES = ['Administrador', 'Gerente_Ventas', 'Asesor'] as const;
+
+export async function actualizarStatusLead(idLead: string, nuevoStatus: string): Promise<ScriptResult> {
+  const auth = await authorizeAction(VENTAS_ROLES);
+  if (!auth.ok) return auth.error;
+
+  const cleanId = String(idLead ?? '').trim().slice(0, 64);
+  const cleanStatus = String(nuevoStatus ?? '').trim().slice(0, 60);
+  if (!cleanId || !cleanStatus) {
+    return { status: 'error', message: 'Faltan parámetros.' };
   }
 
   try {
-    const response = await fetch(SCRIPT_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+    const res = await updateLeadStatusInDb({
+      idLead: cleanId,
+      newStatus: cleanStatus,
+      actorEmail: auth.employee.email,
+      actorName: auth.employee.name,
+      actorRole: auth.employee.role,
     });
 
-    let result: ScriptResult;
-    try {
-      result = await response.json();
-    } catch {
-      return { status: 'error', message: 'Hubo un problema al procesar la solicitud. Contacta a Administración.' };
+    if (res.ok) {
+      revalidatePath('/ventas/bandeja');
+      revalidatePath('/ventas');
+      revalidatePath(`/ventas/leads/${cleanId}`);
+      return { status: 'success', message: res.message };
     }
+    return { status: 'error', message: res.message };
+  } catch (error) {
+    console.error('Error actualizando status en Firestore:', error);
+    return { status: 'error', message: 'Error al actualizar el status.' };
+  }
+}
 
-    if (!result || typeof result.status === 'undefined') {
-      return { status: 'error', message: 'Respuesta inesperada del servidor. Contacta a Administración.' };
+export async function agregarNotaLead(idLead: string, nota: string): Promise<ScriptResult> {
+  const auth = await authorizeAction(VENTAS_ROLES);
+  if (!auth.ok) return auth.error;
+
+  const cleanId = String(idLead ?? '').trim().slice(0, 64);
+  const cleanNota = String(nota ?? '').trim().slice(0, 2000);
+  if (!cleanId || !cleanNota) {
+    return { status: 'error', message: 'Faltan parámetros.' };
+  }
+
+  try {
+    const res = await addLeadNoteInDb({
+      idLead: cleanId,
+      noteText: cleanNota,
+      actorEmail: auth.employee.email,
+      actorName: auth.employee.name,
+      actorRole: auth.employee.role,
+    });
+
+    if (res.ok) {
+      revalidatePath(`/ventas/leads/${cleanId}`);
+      return { status: 'success', message: res.message };
     }
-
-    return result;
-  } catch {
-    return { status: 'error', message: 'No se pudo conectar con el servidor. Verifica tu conexión e intenta de nuevo.' };
+    return { status: 'error', message: res.message };
+  } catch (error) {
+    console.error('Error agregando nota en Firestore:', error);
+    return { status: 'error', message: 'Error al guardar la nota.' };
   }
 }
 
-async function getEmailUsuario() {
-  const user = await currentUser();
-  return user?.emailAddresses[0]?.emailAddress ?? '';
-}
+export async function reasignarLead(idLead: string, nuevoAsesor: string): Promise<ScriptResult> {
+  const auth = await authorizeAction(['Administrador', 'Gerente_Ventas']);
+  if (!auth.ok) return auth.error;
 
-export async function actualizarStatusLead(idLead: string, nuevoStatus: string) {
-  const email = await getEmailUsuario();
-
-  const result = await postToScript({
-    action: 'update_lead_status',
-    email,
-    id_lead: idLead,
-    nuevo_status: nuevoStatus,
-  });
-
-  if (result.status === 'success') {
-    revalidatePath('/ventas/bandeja');
-    revalidatePath('/ventas');
+  const cleanId = String(idLead ?? '').trim().slice(0, 64);
+  const cleanAsesor = String(nuevoAsesor ?? '').trim().slice(0, 120);
+  if (!cleanId || !cleanAsesor) {
+    return { status: 'error', message: 'Faltan parámetros.' };
   }
 
-  return result;
-}
+  try {
+    const advisors = await getActiveAdvisorsFromDb();
+    const matched = advisors.find((a) => a.nombre.trim() === cleanAsesor);
 
-export async function agregarNotaLead(idLead: string, nota: string) {
-  const email = await getEmailUsuario();
+    const res = await reassignLeadInDb({
+      idLead: cleanId,
+      newAdvisorName: cleanAsesor,
+      newAdvisorEmail: matched?.email,
+      actorEmail: auth.employee.email,
+      actorName: auth.employee.name,
+      actorRole: auth.employee.role,
+    });
 
-  const result = await postToScript({
-    action: 'update_lead_notes',
-    email,
-    id_lead: idLead,
-    nota,
-  });
-
-  if (result.status === 'success') {
-    revalidatePath(`/ventas/leads/${idLead}`);
+    if (res.ok) {
+      revalidatePath('/ventas/equipo');
+      revalidatePath('/ventas/bandeja');
+      return { status: 'success', message: res.message };
+    }
+    return { status: 'error', message: res.message };
+  } catch (error) {
+    console.error('Error reasignando lead en Firestore:', error);
+    return { status: 'error', message: 'Error al reasignar el lead.' };
   }
-
-  return result;
-}
-
-export async function reasignarLead(idLead: string, nuevoAsesor: string) {
-  const email = await getEmailUsuario();
-
-  const result = await postToScript({
-    action: 'reassign_lead',
-    email,
-    id_lead: idLead,
-    nuevo_asesor: nuevoAsesor,
-  });
-
-  if (result.status === 'success') {
-    revalidatePath('/ventas/equipo');
-  }
-
-  return result;
 }
 
 export type DatosInscripcion = {
@@ -116,36 +127,65 @@ export type DatosInscripcion = {
   horario: string;
   plan: string;
   modulo: string;
+  modalidad?: string;
   grupo?: string;
   precioFinal?: string;
+  precioRenovacion?: string;
   fechaInicio?: string;
   fechaTermino?: string;
 };
 
-export async function generarLinkInscripcion(idLead: string, datos?: DatosInscripcion): Promise<LinkInscripcionResult> {
-  const email = await getEmailUsuario();
+export async function generarLinkInscripcion(
+  idLead: string,
+  datos?: DatosInscripcion
+): Promise<LinkInscripcionResult> {
+  const auth = await authorizeAction(VENTAS_ROLES);
+  if (!auth.ok) return auth.error;
 
-  const result = await postToScript({
-    action: 'generar_link_inscripcion',
-    email,
-    id_lead: idLead,
-    datos_inscripcion: datos,
-  });
-
-  if (result.status === 'success') {
-    revalidatePath(`/ventas/leads/${idLead}`);
+  const cleanId = String(idLead ?? '').trim().slice(0, 64);
+  if (!cleanId || !datos?.diaClase || !datos?.horario || !datos?.plan || !datos?.modulo || !datos?.fechaInicio) {
+    return { status: 'error', message: 'Faltan datos del acuerdo antes de generar el link.' };
   }
 
-  return result as LinkInscripcionResult;
+  try {
+    const res = await generateEnrollmentLinkInDb({
+      idLead: cleanId,
+      agreement: {
+        plan: datos.plan.trim(),
+        modality: (datos.modalidad || 'Presencial').trim(),
+        classDays: datos.diaClase.trim(),
+        schedule: datos.horario.trim(),
+        module: datos.modulo.trim(),
+        group: (datos.grupo || '').trim(),
+        finalPrice: datos.precioFinal ?? '',
+        renewalPrice: datos.precioRenovacion ?? datos.precioFinal ?? '',
+        startDate: datos.fechaInicio.trim(),
+        endDate: (datos.fechaTermino || '').trim(),
+      },
+      actorEmail: auth.employee.email,
+      actorName: auth.employee.name,
+      actorRole: auth.employee.role,
+    });
+
+    if (res.ok) {
+      revalidatePath(`/ventas/leads/${cleanId}`);
+      return { status: 'success', link: res.link, message: res.message };
+    }
+    return { status: 'error', message: res.message };
+  } catch (error) {
+    console.error('Error generando link en Firestore:', error);
+    return { status: 'error', message: 'Error al generar el link de inscripción.' };
+  }
 }
 
 export async function enviarLinkPorCorreo(idLead: string) {
-  const email = await getEmailUsuario();
+  const auth = await authorizeAction(VENTAS_ROLES);
+  if (!auth.ok) return auth.error;
 
-  return postToScript({
+  return fetchAppsScript({
     action: 'enviar_link_email',
-    email,
-    id_lead: idLead,
+    email: auth.employee.email,
+    id_lead: String(idLead ?? '').trim().slice(0, 64),
   });
 }
 
@@ -159,124 +199,165 @@ export async function crearLeadManual(datos: {
   curso: string;
   tipoEnvio: 'brochure' | 'brochure_examen' | 'ninguno';
   notas?: string;
-}) {
-  const email = await getEmailUsuario();
+}): Promise<ScriptResult> {
+  const auth = await authorizeAction(VENTAS_ROLES);
+  if (!auth.ok) return auth.error;
 
-  const result = await postToScript({
-    action: 'crear_lead_manual',
-    email,
-    fuente: datos.fuente,
-    nombre: datos.nombre,
-    apellido: datos.apellido,
-    correo: datos.correo,
-    telefono: datos.telefono,
-    nivel: datos.nivel,
-    interes: datos.curso,
-    tipo_envio: datos.tipoEnvio,
-    mensaje: datos.notas || '',
-  });
-
-  if (result.status === 'success') {
-    revalidatePath('/ventas/bandeja');
-    revalidatePath('/ventas');
+  const nombre = String(datos.nombre ?? '').trim().slice(0, 80);
+  const correo = String(datos.correo ?? '').trim().slice(0, 120);
+  const curso = String(datos.curso ?? '').trim().slice(0, 80);
+  if (!nombre || !correo || !curso) {
+    return { status: 'error', message: 'Faltan datos obligatorios (nombre, correo, curso).' };
   }
 
-  return result;
+  try {
+    const lead = await createManualLeadInDb({
+      actorEmail: auth.employee.email,
+      actorName: auth.employee.name,
+      actorRole: auth.employee.role,
+      source: String(datos.fuente ?? '').trim().slice(0, 80),
+      firstName: nombre,
+      lastName: String(datos.apellido ?? '').trim().slice(0, 80),
+      email: correo,
+      phone: String(datos.telefono ?? '').trim().slice(0, 30),
+      level: String(datos.nivel ?? '').trim().slice(0, 30),
+      course: curso,
+      message: String(datos.notas ?? '').trim().slice(0, 1500),
+    });
+
+    revalidatePath('/ventas/bandeja');
+    revalidatePath('/ventas');
+
+    return {
+      status: 'success',
+      message: `Lead creado y asignado a ${auth.employee.name}`,
+      id_lead: lead.id,
+    };
+  } catch (error) {
+    console.error('Error creando lead manual en Firestore:', error);
+    return { status: 'error', message: 'No se pudo crear el lead.' };
+  }
 }
 
-export async function regenerarBrochure(idAlumno: string) {
-  const email = await getEmailUsuario();
+// ============================================================================
+// DOCUMENTOS PDF Y CORREOS (permanecen en Google Apps Script)
+// ============================================================================
 
-  const result = await postToScript({
+export async function regenerarBrochure(idAlumno: string) {
+  const auth = await authorizeAction(VENTAS_ROLES);
+  if (!auth.ok) return auth.error;
+
+  const cleanId = String(idAlumno ?? '').trim().slice(0, 64);
+  const result = (await fetchAppsScript({
     action: 'regenerar_brochure',
-    email,
-    id_alumno: idAlumno,
-  });
+    email: auth.employee.email,
+    id_alumno: cleanId,
+  })) as ScriptResult;
 
   if (result.status === 'success') {
-    revalidatePath(`/ventas/leads/${idAlumno}`);
+    revalidatePath(`/ventas/leads/${cleanId}`);
   }
 
   return result;
 }
 
 export async function regenerarBooklet(idAlumno: string) {
-  const email = await getEmailUsuario();
+  const auth = await authorizeAction(VENTAS_ROLES);
+  if (!auth.ok) return auth.error;
 
-  const result = await postToScript({
+  const cleanId = String(idAlumno ?? '').trim().slice(0, 64);
+  const result = (await fetchAppsScript({
     action: 'regenerar_booklet',
-    email,
-    id_alumno: idAlumno,
-  });
+    email: auth.employee.email,
+    id_alumno: cleanId,
+  })) as ScriptResult;
 
   if (result.status === 'success') {
-    revalidatePath(`/ventas/leads/${idAlumno}`);
+    revalidatePath(`/ventas/leads/${cleanId}`);
   }
 
   return result;
 }
 
 export async function regenerarExamen(idAlumno: string) {
-  const email = await getEmailUsuario();
+  const auth = await authorizeAction(VENTAS_ROLES);
+  if (!auth.ok) return auth.error;
 
-  const result = await postToScript({
+  const cleanId = String(idAlumno ?? '').trim().slice(0, 64);
+  const result = (await fetchAppsScript({
     action: 'regenerar_examen',
-    email,
-    id_alumno: idAlumno,
-  });
+    email: auth.employee.email,
+    id_alumno: cleanId,
+  })) as ScriptResult;
 
   if (result.status === 'success') {
-    revalidatePath(`/ventas/leads/${idAlumno}`);
+    revalidatePath(`/ventas/leads/${cleanId}`);
   }
 
   return result;
 }
 
 export async function reenviarDocumento(idAlumno: string, tipo: 'brochure' | 'booklet' | 'examen') {
-  const email = await getEmailUsuario();
+  const auth = await authorizeAction(VENTAS_ROLES);
+  if (!auth.ok) return auth.error;
 
-  const result = await postToScript({
+  const cleanId = String(idAlumno ?? '').trim().slice(0, 64);
+  const result = (await fetchAppsScript({
     action: 'reenviar_documento',
-    email,
-    id_alumno: idAlumno,
+    email: auth.employee.email,
+    id_alumno: cleanId,
     tipo_documento: tipo,
-  });
+  })) as ScriptResult;
 
   if (result.status === 'success') {
-    revalidatePath(`/ventas/leads/${idAlumno}`);
+    revalidatePath(`/ventas/leads/${cleanId}`);
   }
 
   return result;
 }
+
 export async function regenerarBrochureLead(idLead: string) {
-  const email = await getEmailUsuario();
-  const result = await postToScript({
+  const auth = await authorizeAction(VENTAS_ROLES);
+  if (!auth.ok) return auth.error;
+
+  const cleanId = String(idLead ?? '').trim().slice(0, 64);
+  const result = (await fetchAppsScript({
     action: 'regenerar_brochure_lead',
-    email,
-    id_lead: idLead,
-  });
-  if (result.status === 'success') revalidatePath(`/ventas/leads/${idLead}`);
+    email: auth.employee.email,
+    id_lead: cleanId,
+  })) as ScriptResult;
+
+  if (result.status === 'success') revalidatePath(`/ventas/leads/${cleanId}`);
   return result;
 }
 
 export async function regenerarExamenLead(idLead: string) {
-  const email = await getEmailUsuario();
-  const result = await postToScript({
+  const auth = await authorizeAction(VENTAS_ROLES);
+  if (!auth.ok) return auth.error;
+
+  const cleanId = String(idLead ?? '').trim().slice(0, 64);
+  const result = (await fetchAppsScript({
     action: 'regenerar_examen_lead',
-    email,
-    id_lead: idLead,
-  });
-  if (result.status === 'success') revalidatePath(`/ventas/leads/${idLead}`);
+    email: auth.employee.email,
+    id_lead: cleanId,
+  })) as ScriptResult;
+
+  if (result.status === 'success') revalidatePath(`/ventas/leads/${cleanId}`);
   return result;
 }
+
 export async function reenviarDocumentoLead(idLead: string, tipo: 'brochure' | 'examen') {
-  const email = await getEmailUsuario();
-  const result = await postToScript({
+  const auth = await authorizeAction(VENTAS_ROLES);
+  if (!auth.ok) return auth.error;
+
+  const cleanId = String(idLead ?? '').trim().slice(0, 64);
+  const result = (await fetchAppsScript({
     action: 'reenviar_documento_lead',
-    email,
-    id_lead: idLead,
+    email: auth.employee.email,
+    id_lead: cleanId,
     tipo_documento: tipo,
-  });
-  if (result.status === 'success') revalidatePath(`/ventas/leads/${idLead}`);
+  })) as ScriptResult;
+
+  if (result.status === 'success') revalidatePath(`/ventas/leads/${cleanId}`);
   return result;
 }

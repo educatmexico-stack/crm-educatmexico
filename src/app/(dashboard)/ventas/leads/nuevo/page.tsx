@@ -1,8 +1,10 @@
 // src/app/(dashboard)/ventas/leads/nuevo/page.tsx
+import { requirePageRole } from '@/lib/authz';
 import { NuevoLeadForm } from './NuevoLeadForm';
 import { BotonAtrasDinamico } from '@/components/BotonAtrasDinamico';
 
-export default function NuevoLeadPage() {
+export default async function NuevoLeadPage() {
+  await requirePageRole(['Administrador', 'Gerente_Ventas', 'Asesor']);
   return (
     <div className="max-w-3xl mx-auto py-6">
       

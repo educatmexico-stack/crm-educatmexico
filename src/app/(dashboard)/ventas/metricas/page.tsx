@@ -1,15 +1,17 @@
 // src/app/(dashboard)/ventas/metricas/page.tsx
-import { currentUser } from '@clerk/nextjs/server';
-import { getLeadsByAgent, getEmployeeProfile } from '@/lib/appsScript';
+import { requirePageRole } from '@/lib/authz';
+import { getAllLeadsByAgentCrm, getAllLeadsCrm } from '@/lib/crmData';
 import { BotonAtrasDinamico } from '@/components/BotonAtrasDinamico';
 
 export default async function MetricasPage() {
-  const user = await currentUser();
-  const email = user?.emailAddresses[0]?.emailAddress ?? '';
-  const profile = await getEmployeeProfile(email);
-  
-  // 1. Obtenemos todos los leads del asesor
-  const response = await getLeadsByAgent(email);
+  const employee = await requirePageRole(['Administrador', 'Gerente_Ventas', 'Asesor']);
+  const profile = { name: employee.name };
+
+  // 1. Obtenemos todos los leads (incluyendo inscritos para calcular conversión real)
+  const response =
+    employee.role === 'Asesor'
+      ? await getAllLeadsByAgentCrm(employee.name)
+      : await getAllLeadsCrm();
   const leads = response?.data ?? [];
 
   // ============================================================================

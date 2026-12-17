@@ -87,6 +87,7 @@ export function LeadStatusPanel({
   const [precioBase, setPrecioBase] = useState<number>(0);
   const [porcentajeDescuento, setPorcentajeDescuento] = useState<number>(0);
   const [precioFinalCustom, setPrecioFinalCustom] = useState<string>('');
+const [precioRenovacion, setPrecioRenovacion] = useState<string>('');
 
   const habilitado = status === 'Listo para inscribir';
 
@@ -144,6 +145,7 @@ export function LeadStatusPanel({
       modulo,
       grupo: grupoOpcional || undefined,
       precioFinal: String(precioFinalAMostrar),
+      precioRenovacion: precioRenovacion !== '' ? String(precioRenovacion) : String(precioFinalAMostrar),
       fechaInicio,
       fechaTermino,
     });
@@ -325,6 +327,12 @@ export function LeadStatusPanel({
                 <div>
                   <label className="text-slate-500 text-xs font-semibold mb-1 block">Precio Manual ($)</label>
                   <input type="number" value={precioFinalCustom} onChange={(e) => setPrecioFinalCustom(e.target.value)} placeholder="Sobrescribir precio"
+                    className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-800" />
+                </div>
+              {/* --- NUEVO CAMPO: PRECIO RENOVACIÓN --- */}
+                <div>
+                  <label className="text-slate-500 text-xs font-semibold mb-1 block">Mensualidad Base ($)</label>
+                  <input type="number" value={precioRenovacion} onChange={(e) => setPrecioRenovacion(e.target.value)} placeholder="Cobro recurrente"
                     className="w-full bg-white border border-slate-200 rounded-lg px-3 py-2 text-sm text-slate-800" />
                 </div>
                 <div className="bg-blue-600 text-white rounded-lg p-3 flex flex-col justify-center items-center shadow-inner">

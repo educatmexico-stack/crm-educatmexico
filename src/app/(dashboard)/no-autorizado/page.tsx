@@ -18,7 +18,7 @@ export default function NoAutorizadoPage() {
       </p>
       
       <Link 
-        href="/ventas" 
+        href="/" 
         className="px-8 py-3 bg-blue-600 text-white rounded-xl font-bold hover:bg-blue-700 transition-all shadow-[0_2px_10px_-3px_rgba(37,99,235,0.5)] hover:shadow-lg hover:-translate-y-0.5"
       >
         Regresar a lugar seguro

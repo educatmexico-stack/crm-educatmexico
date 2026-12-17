@@ -1,6 +1,6 @@
 // src/app/(dashboard)/ventas/bandeja/page.tsx
-import { currentUser } from '@clerk/nextjs/server';
-import { getLeadsByAgent } from '@/lib/appsScript';
+import { requirePageRole } from '@/lib/authz';
+import { getLeadsByAgentCrm } from '@/lib/crmData';
 import { StatusSelector } from '../StatusSelector';
 import Link from 'next/link';
 import { BotonAtrasDinamico } from '@/components/BotonAtrasDinamico';
@@ -24,9 +24,8 @@ function formatearFecha(cadenaFecha: string) {
 }
 
 export default async function BandejaPage() {
-  const user = await currentUser();
-  const email = user?.emailAddresses[0]?.emailAddress ?? '';
-  const response = await getLeadsByAgent(email);
+  const employee = await requirePageRole(['Administrador', 'Gerente_Ventas', 'Asesor']);
+  const response = await getLeadsByAgentCrm(employee.name);
   const leadsBrutos = response?.data ?? [];
 
   // NUEVO: Filtro de seguridad en el frontend para excluir a los inscritos

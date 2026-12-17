@@ -1,6 +1,6 @@
 // src/app/(dashboard)/ventas/leads/[id]/page.tsx
-import { currentUser } from '@clerk/nextjs/server';
-import { getLeadById, getPlanesPorCurso } from '@/lib/appsScript';
+import { requirePageRole } from '@/lib/authz';
+import { getLeadByIdCrm, getPlanesPorCursoCrm } from '@/lib/crmData';
 import { NotaForm } from './NotaForm';
 import { BotonAtrasDinamico } from '@/components/BotonAtrasDinamico'; // NUEVO IMPORT
 import { LeadStatusPanel } from './LeadStatusPanel';
@@ -9,10 +9,9 @@ import { LeadBrochureActions } from '@/components/LeadBrochureActions';
 export default async function LeadDetallePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
 
-  const user = await currentUser();
-  const email = user?.emailAddresses[0]?.emailAddress ?? '';
-  
-  const response = await getLeadById(email, id);
+  const employee = await requirePageRole(['Administrador', 'Gerente_Ventas', 'Asesor']);
+
+  const response = await getLeadByIdCrm(id, employee.role, employee.name);
   const lead = response?.data;
 
   if (!lead) {
@@ -26,7 +25,7 @@ export default async function LeadDetallePage({ params }: { params: Promise<{ id
   }
 
   // Obtenemos los planes específicos para el curso del lead
-  const planesResponse = await getPlanesPorCurso(lead.Curso);
+  const planesResponse = await getPlanesPorCursoCrm(lead.Curso);
   const planesDisponibles = planesResponse?.data || [];
   
   const telefonoSeguro = String(lead.Teléfono || lead.Telefono || '');

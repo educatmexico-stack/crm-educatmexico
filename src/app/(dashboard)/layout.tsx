@@ -1,9 +1,7 @@
 // src/app/(dashboard)/layout.tsx
-import { currentUser } from '@clerk/nextjs/server';
-import { redirect } from 'next/navigation';
 import { UserButton, SignOutButton } from '@clerk/nextjs';
-import { getEmployeeProfile } from '@/lib/appsScript';
-import Image from 'next/image'; // 1. Importamos el componente Image de Next.js
+import { requireAuthenticatedEmployee } from '@/lib/authz';
+import Image from 'next/image';
 
 const ROLE_LABELS: Record<string, string> = {
   Administrador: 'Administración',
@@ -14,14 +12,10 @@ const ROLE_LABELS: Record<string, string> = {
 };
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
-  const user = await currentUser();
-  if (!user) redirect('/sign-in');
-
-  const email = user.emailAddresses[0]?.emailAddress ?? '';
-  const profile = await getEmployeeProfile(email);
+  const { email, employee } = await requireAuthenticatedEmployee();
 
   // Pantalla de acceso denegado (Modo Claro)
-  if (!profile || profile.role === 'No Registrado') {
+  if (!employee) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4 font-sans">
         <div className="bg-white border border-slate-200 rounded-2xl shadow-xl max-w-md text-center p-8 transition-all duration-300">
@@ -32,7 +26,12 @@ export default async function DashboardLayout({ children }: { children: React.Re
           <p className="text-slate-600 text-base mb-6 leading-relaxed">
             Tu cuenta <span className="text-blue-600 font-medium">{email}</span> no está registrada en el sistema o no tiene un rol asignado. Por favor, contacta a administración para obtener acceso.
           </p>
-          <p className="text-sm text-slate-500">Contacta a administración para que te asignen un rol.</p>
+          <p className="text-sm text-slate-500 mb-6">Contacta a administración para que te asignen un rol.</p>
+          <SignOutButton redirectUrl="/sign-in">
+            <button className="px-5 py-2.5 rounded-xl bg-slate-800 text-white text-sm font-semibold hover:bg-slate-900 transition-colors">
+              Cerrar sesión
+            </button>
+          </SignOutButton>
         </div>
       </div>
     );
@@ -73,8 +72,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
             <div className="relative group cursor-pointer hidden sm:block">
               <div className="flex items-center gap-3 px-3 py-1.5 rounded-xl hover:bg-slate-50 transition-colors duration-300">
                 <div className="text-right">
-                  <p className="text-sm font-bold text-slate-900 leading-tight">{profile.name}</p>
-                  <p className="text-xs text-slate-500 font-medium">{ROLE_LABELS[profile.role ?? ''] ?? profile.role}</p>
+                  <p className="text-sm font-bold text-slate-900 leading-tight">{employee.name}</p>
+                  <p className="text-xs text-slate-500 font-medium">{ROLE_LABELS[employee.role] ?? employee.role}</p>
                 </div>
                 <i className="fa-solid fa-chevron-down text-slate-400 text-[10px] transition-transform duration-300 group-hover:rotate-180"></i>
               </div>

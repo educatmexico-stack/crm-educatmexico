@@ -1,6 +1,6 @@
 // src/app/(dashboard)/ventas/page.tsx
-import { currentUser } from '@clerk/nextjs/server';
-import { getLeadsByAgent, getEmployeeProfile, getLogsActividad } from '@/lib/appsScript';
+import { requirePageRole } from '@/lib/authz';
+import { getAllLeadsByAgentCrm, getLogsActividadCrm } from '@/lib/crmData';
 import Link from 'next/link';
 
 // Función para determinar el color e ícono según las palabras clave de la descripción
@@ -32,24 +32,25 @@ function formatearFechaLog(fechaStr: string) {
 }
 
 export default async function VentasPage() {
-  const user = await currentUser();
-  const email = user?.emailAddresses[0]?.emailAddress ?? '';
-  const profile = await getEmployeeProfile(email);
+  const employee = await requirePageRole(['Administrador', 'Gerente_Ventas', 'Asesor']);
+  const email = employee.email;
+  const profile = { name: employee.name };
   
-  // Lógica de datos de Leads
-  const response = await getLeadsByAgent(email);
-  const leads = response?.data ?? [];
+  const [response, logsResponse] = await Promise.all([
+    getAllLeadsByAgentCrm(employee.name),
+    getLogsActividadCrm(email, employee.role, 5),
+  ]);
+  const todosLosLeads = response?.data ?? [];
+  const leads = todosLosLeads.filter((l: any) => l.Status !== 'Inscrito');
 
   const pendientes = leads.filter((l: any) => l.Status !== 'Inscrito' && l.Status !== 'Descartado');
-  const inscritosEsteMes = leads.filter((l: any) => {
+  const inscritosEsteMes = todosLosLeads.filter((l: any) => {
     if (l.Status !== 'Inscrito') return false;
-    const fecha = new Date(l['Último_Contacto']);
+    const fecha = new Date(l['Último_Contacto'] || l['Fecha']);
     const ahora = new Date();
     return fecha.getMonth() === ahora.getMonth() && fecha.getFullYear() === ahora.getFullYear();
   });
 
-  // Lógica de Bitácora (¡NUEVO!)
-  const logsResponse = await getLogsActividad(email);
   // Tomamos solo los primeros 5 para el dashboard principal
   const logs = (logsResponse?.data || []).slice(0, 5);
 

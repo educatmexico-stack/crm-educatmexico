@@ -1,197 +1,169 @@
 // src/lib/appsScript.ts
-import { EmployeeProfile } from '@/types/crm';
+import 'server-only';
+import type { EmployeeProfile } from '@/types/crm';
 
-const SCRIPT_URL = process.env.APPS_SCRIPT_URL;
+let warnedMissingSecret = false;
 
-export async function getEmployeeProfile(email: string): Promise<EmployeeProfile | null> {
-  if (!SCRIPT_URL) throw new Error('APPS_SCRIPT_URL no configurada');
+export function neutralizeSheetFormula(val: string, maxLen = 1000): string {
+  const cleaned = String(val ?? '')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '')
+    .trim()
+    .slice(0, maxLen);
+  if (/^\+\d{7,15}$/.test(cleaned)) {
+    return cleaned;
+  }
+  return /^(?!')[\s]*[=+\-@\t\r]/.test(cleaned) ? `'${cleaned}` : cleaned;
+}
+
+async function postAppsScript<T = any>(
+  payload: Record<string, unknown>,
+  timeoutMs = 15000
+): Promise<T | null> {
+  const url = process.env.APPS_SCRIPT_URL;
+  if (!url) {
+    throw new Error('APPS_SCRIPT_URL no configurada');
+  }
+
+  const secret = process.env.APPS_SCRIPT_SECRET;
+  if (!secret && !warnedMissingSecret) {
+    warnedMissingSecret = true;
+    console.warn('[appsScript] APPS_SCRIPT_SECRET no configurada; enviando petición sin secreto.');
+  }
+
+  const bodyPayload: Record<string, unknown> = { ...payload };
+  delete bodyPayload.api_secret;
+  if (secret) {
+    bodyPayload.api_secret = secret;
+  }
 
   try {
-    const response = await fetch(
-      `${SCRIPT_URL}?action=get_employee_profile&email=${encodeURIComponent(email)}`,
-      { method: 'GET', cache: 'no-store' }
-    );
+    const response = await fetch(url, {
+      method: 'POST',
+      redirect: 'follow',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(bodyPayload),
+      cache: 'no-store',
+      signal: AbortSignal.timeout(timeoutMs),
+    });
     if (!response.ok) return null;
-    return await response.json();
+    return (await response.json()) as T;
   } catch (error) {
-    console.error('Error conectando con Apps Script:', error);
+    console.error('Error conectando con Apps Script:', error instanceof Error ? error.message : 'UNKNOWN');
     return null;
   }
+}
+
+export async function getEmployeeProfile(email: string): Promise<EmployeeProfile | null> {
+  return postAppsScript<EmployeeProfile>({
+    action: 'get_employee_profile',
+    email,
+  });
 }
 
 export async function getLeadsByAgent(email: string) {
-  if (!SCRIPT_URL) throw new Error('APPS_SCRIPT_URL no configurada');
-
-  try {
-    const response = await fetch(
-      `${SCRIPT_URL}?action=get_leads_by_agent&email=${encodeURIComponent(email)}`,
-      { method: 'GET', cache: 'no-store' }
-    );
-    if (!response.ok) return null;
-    return await response.json();
-  } catch (error) {
-    console.error('Error obteniendo leads:', error);
-    return null;
-  }
+  return postAppsScript({
+    action: 'get_leads_by_agent',
+    email,
+  });
 }
 
 export async function getLeadById(email: string, idLead: string) {
-  if (!SCRIPT_URL) throw new Error('APPS_SCRIPT_URL no configurada');
-
-  try {
-    const response = await fetch(
-      `${SCRIPT_URL}?action=get_lead_by_id&email=${encodeURIComponent(email)}&id_lead=${encodeURIComponent(idLead)}`,
-      { method: 'GET', cache: 'no-store' }
-    );
-    if (!response.ok) return null;
-    return await response.json();
-  } catch (error) {
-    console.error('Error obteniendo lead:', error);
-    return null;
-  }
+  return postAppsScript({
+    action: 'get_lead_by_id',
+    email,
+    id_lead: idLead,
+  });
 }
-// Agregar en src/lib/appsScript.ts
-export async function getAllLeads(email: string) {
-  if (!SCRIPT_URL) throw new Error('APPS_SCRIPT_URL no configurada');
 
-  try {
-    const response = await fetch(
-      `${SCRIPT_URL}?action=get_leads_all&email=${encodeURIComponent(email)}`,
-      { method: 'GET', cache: 'no-store' }
-    );
-    if (!response.ok) return null;
-    return await response.json();
-  } catch (error) {
-    console.error('Error obteniendo todos los leads:', error);
-    return null;
-  }
+export async function getAllLeads(email: string) {
+  return postAppsScript({
+    action: 'get_leads_all',
+    email,
+  });
 }
 
 export async function getAllAsesores(email: string) {
-  if (!SCRIPT_URL) throw new Error('APPS_SCRIPT_URL no configurada');
-
-  try {
-    const response = await fetch(
-      `${SCRIPT_URL}?action=get_all_asesores&email=${encodeURIComponent(email)}`,
-      { method: 'GET', cache: 'no-store' }
-    );
-    if (!response.ok) return null;
-    return await response.json();
-  } catch (error) {
-    console.error('Error obteniendo asesores:', error);
-    return null;
-  }
+  return postAppsScript({
+    action: 'get_all_asesores',
+    email,
+  });
 }
 
-// Agregar en src/lib/appsScript.ts
 export async function getGruposPorProfesor(email: string) {
-  if (!SCRIPT_URL) throw new Error('APPS_SCRIPT_URL no configurada');
-  try {
-    const response = await fetch(
-      `${SCRIPT_URL}?action=get_grupos_by_profesor&email=${encodeURIComponent(email)}`,
-      { method: 'GET', cache: 'no-store' }
-    );
-    if (!response.ok) return null;
-    return await response.json();
-  } catch (error) {
-    console.error('Error obteniendo grupos del profesor:', error);
-    return null;
-  }
+  return postAppsScript({
+    action: 'get_grupos_by_profesor',
+    email,
+  });
 }
 
 export async function getTodosProfesores(email: string) {
-  if (!SCRIPT_URL) throw new Error('APPS_SCRIPT_URL no configurada');
-  try {
-    const response = await fetch(
-      `${SCRIPT_URL}?action=get_todos_profesores&email=${encodeURIComponent(email)}`,
-      { method: 'GET', cache: 'no-store' }
-    );
-    if (!response.ok) return null;
-    return await response.json();
-  } catch (error) {
-    console.error('Error obteniendo profesores:', error);
-    return null;
-  }
+  return postAppsScript({
+    action: 'get_todos_profesores',
+    email,
+  });
 }
 
 export async function registrarAsistencia(email: string, grupoId: string, registros: unknown[]) {
-  if (!SCRIPT_URL) throw new Error('APPS_SCRIPT_URL no configurada');
-  try {
-    const params = new URLSearchParams({
-      action: 'registrar_asistencia',
-      email,
-      grupo_id: grupoId,
-      registros: JSON.stringify(registros),
-    });
-    const response = await fetch(SCRIPT_URL, { method: 'POST', body: params });
-    if (!response.ok) return null;
-    return await response.json();
-  } catch (error) {
-    console.error('Error registrando asistencia:', error);
-    return null;
-  }
+  return postAppsScript({
+    action: 'registrar_asistencia',
+    email,
+    grupo_id: grupoId,
+    registros: JSON.stringify(registros),
+  });
 }
 
 export async function getHistorialAsistencia(email: string, grupoId: string) {
-  if (!SCRIPT_URL) throw new Error('APPS_SCRIPT_URL no configurada');
-  try {
-    const response = await fetch(
-      `${SCRIPT_URL}?action=historial_asistencia&email=${encodeURIComponent(email)}&grupo_id=${encodeURIComponent(grupoId)}`,
-      { method: 'GET', cache: 'no-store' }
-    );
-    if (!response.ok) return null;
-    return await response.json();
-  } catch (error) {
-    console.error('Error obteniendo historial de asistencia:', error);
-    return null;
-  }
-  
+  return postAppsScript({
+    action: 'historial_asistencia',
+    email,
+    grupo_id: grupoId,
+  });
 }
-// Agregar en src/lib/appsScript.ts
+
 export async function getInscritos(email: string, esAdmin: boolean) {
-  if (!SCRIPT_URL) throw new Error('APPS_SCRIPT_URL no configurada');
-
-  const action = esAdmin ? 'get_inscritos_todos' : 'get_inscritos_asesor';
-
-  try {
-    const response = await fetch(
-      `${SCRIPT_URL}?action=${action}&email=${encodeURIComponent(email)}`,
-      { method: 'GET', cache: 'no-store' }
-    );
-    if (!response.ok) return null;
-    return await response.json();
-  } catch (error) {
-    console.error('Error obteniendo inscritos:', error);
-    return null;
-  }
+  return postAppsScript({
+    action: esAdmin ? 'get_inscritos_todos' : 'get_inscritos_asesor',
+    email,
+  });
 }
+
 export async function getPlanesPorCurso(curso: string) {
-  if (!SCRIPT_URL) throw new Error('APPS_SCRIPT_URL no configurada');
-  try {
-    const response = await fetch(
-      `${SCRIPT_URL}?action=planes_por_curso&curso=${encodeURIComponent(curso)}`,
-      { method: 'GET', cache: 'no-store' }
-    );
-    if (!response.ok) return null;
-    return await response.json();
-  } catch (error) {
-    console.error('Error obteniendo planes del curso:', error);
-    return null;
-  }
+  return postAppsScript({
+    action: 'planes_por_curso',
+    curso,
+  });
 }
-// Agregar al final de src/lib/appsScript.ts
-export async function getLogsActividad(email: string) {
-  if (!SCRIPT_URL) throw new Error('APPS_SCRIPT_URL no configurada');
 
-  try {
-    const response = await fetch(
-      `${SCRIPT_URL}?action=obtener_logs&email=${encodeURIComponent(email)}`,
-      { method: 'GET', cache: 'no-store' }
-    );
-    if (!response.ok) return null;
-    return await response.json();
-  } catch (error) {
-    console.error('Error obteniendo logs de actividad:', error);
-    return null;
-  }
+export async function getLogsActividad(email: string) {
+  return postAppsScript({
+    action: 'obtener_logs',
+    email,
+  });
+}
+
+export async function getEncuestas(email: string) {
+  return postAppsScript({
+    action: 'obtener_encuestas',
+    email,
+  });
+}
+
+export async function getHistorialPagos(email: string, idAlumno?: string) {
+  return postAppsScript({
+    action: 'obtener_pagos',
+    email,
+    ...(idAlumno ? { id_alumno: idAlumno } : {}),
+  });
+}
+
+export async function getDirectorioAlumnos(email: string) {
+  return postAppsScript({
+    action: 'obtener_directorio_alumnos',
+    email,
+  });
+}
+
+export async function fetchAppsScript(payload: Record<string, unknown>) {
+  const result = await postAppsScript(payload);
+  return result ?? { status: 'error', message: 'No se pudo conectar con el servidor.' };
 }

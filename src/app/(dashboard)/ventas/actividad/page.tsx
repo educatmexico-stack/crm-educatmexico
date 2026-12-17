@@ -1,6 +1,6 @@
 // src/app/(dashboard)/ventas/actividad/page.tsx
-import { currentUser } from '@clerk/nextjs/server';
-import { getLogsActividad } from '@/lib/appsScript';
+import { requirePageRole } from '@/lib/authz';
+import { getLogsActividadCrm } from '@/lib/crmData';
 import { BotonAtrasDinamico } from '@/components/BotonAtrasDinamico';
 
 function obtenerEstiloLog(descripcion: string) {
@@ -28,10 +28,9 @@ function formatearFechaLog(fechaStr: string) {
 }
 
 export default async function ActividadPage() {
-  const user = await currentUser();
-  const email = user?.emailAddresses[0]?.emailAddress ?? '';
-  
-  const logsResponse = await getLogsActividad(email);
+  const employee = await requirePageRole(['Administrador', 'Gerente_Ventas', 'Asesor']);
+
+  const logsResponse = await getLogsActividadCrm(employee.email, employee.role, 50);
   // Aquí sí mostramos todos los logs, no solo los primeros 5
   const logs = logsResponse?.data || [];
 

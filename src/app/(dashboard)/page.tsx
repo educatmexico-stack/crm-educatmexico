@@ -1,6 +1,6 @@
 // src/app/(dashboard)/page.tsx
-import { currentUser } from '@clerk/nextjs/server';
-import { getEmployeeProfile, getLeadsByAgent, getLogsActividad } from '@/lib/appsScript';
+import { requireAuthenticatedEmployee } from '@/lib/authz';
+import { getLeadsByAgentCrm, getLogsActividadCrm } from '@/lib/crmData';
 import Link from 'next/link';
 
 // Diccionarios de rutas y etiquetas según el rol
@@ -47,25 +47,27 @@ function obtenerEstiloLog(descripcion: string) {
 }
 
 export default async function DashboardHome() {
-  const user = await currentUser();
-  const email = user?.emailAddresses[0]?.emailAddress ?? '';
-  const profile = await getEmployeeProfile(email);
+  const { employee } = await requireAuthenticatedEmployee();
+  if (!employee) return null;
 
-  const rolCrudo = profile?.role ?? '';
+  const email = employee.email;
+  const profile = { name: employee.name, email: employee.email, role: employee.role };
+  const rolCrudo = employee.role;
   const rutaModulo = RUTA_POR_ROL[rolCrudo] ?? '/no-autorizado';
   const nombreRol = ROLE_LABELS[rolCrudo] ?? 'Usuario';
 
-  // Lógica de Tareas (Solo si es de Ventas)
-  let leadsActivos = 0;
-  if (rolCrudo === 'Asesor' || rolCrudo === 'Gerente_Ventas') {
-    const leadsRes = await getLeadsByAgent(email);
-    const leads = leadsRes?.data || [];
-    leadsActivos = leads.filter((l: any) => l.Status !== 'Inscrito' && l.Status !== 'Descartado').length;
-  }
+  // Consultas en paralelo directo a Firestore
+  const [leadsRes, logsRes] = await Promise.all([
+    rolCrudo === 'Asesor' || rolCrudo === 'Gerente_Ventas'
+      ? getLeadsByAgentCrm(employee.name)
+      : Promise.resolve({ data: [] }),
+    getLogsActividadCrm(email, employee.role, 3),
+  ]);
 
-  // Lógica de Bitácora
-  const logsRes = await getLogsActividad(email);
-  const logs = (logsRes?.data || []).slice(0, 3); // Solo mostramos los 3 más recientes
+  const leadsActivos = (leadsRes?.data || []).filter(
+    (l: any) => l.Status !== 'Inscrito' && l.Status !== 'Descartado'
+  ).length;
+  const logs = (logsRes?.data || []).slice(0, 3);
 
   // Obtener fecha y hora formateada para el Estado del Sistema
   const dateOptions: Intl.DateTimeFormatOptions = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };

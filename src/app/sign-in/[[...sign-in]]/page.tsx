@@ -46,6 +46,7 @@ export default function SignInPage() {
           <SignIn 
             routing="path" 
             path="/sign-in"
+            appearance={{ elements: { footerAction: 'hidden' } }}
           />
         </div>
         

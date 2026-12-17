@@ -1,20 +1,18 @@
 // src/app/(dashboard)/academico/coordinacion/page.tsx
-import { currentUser } from '@clerk/nextjs/server';
-import { getTodosProfesores } from "@/lib/appsScript";
+import { requirePageRole } from '@/lib/authz';
+import { getTodosProfesoresCrm } from '@/lib/crmData';
 
 interface ProfesorConGrupos {
   profesor: string;
   username: string;
-  grupos: { Grupo_ID: string; Idioma: string; Modulo: number }[];
+  grupos: { Grupo_ID: string; Idioma: string; Modulo: string | number }[];
 }
 
 export default async function CoordinatorDashboard() {
-  // 1. Obtenemos el usuario de Clerk en lugar de recibirlo por props
-  const user = await currentUser();
-  const email = user?.emailAddresses[0]?.emailAddress ?? '';
+  await requirePageRole(['Administrador', 'Coordinador_Academico']);
 
-  // 2. Ejecutamos la petición
-  const response = await getTodosProfesores(email);
+  // 2. Ejecutamos la petición directo a Firestore
+  const response = await getTodosProfesoresCrm();
   const profesores: ProfesorConGrupos[] = response?.data ?? [];
   const gruposSinProfesor = 0; // pendiente: calcular cuando exista endpoint de grupos totales
 

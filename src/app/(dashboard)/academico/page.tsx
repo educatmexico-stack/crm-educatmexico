@@ -1,21 +1,11 @@
 // src/app/(dashboard)/academico/page.tsx
-import { currentUser } from '@clerk/nextjs/server';
-import { redirect } from 'next/navigation';
-import { getEmployeeProfile, getGruposPorProfesor } from '@/lib/appsScript';
-import { hasPermission } from '@/lib/roles';
+import { requirePageRole } from '@/lib/authz';
+import { getGruposPorProfesorCrm } from '@/lib/crmData';
 
 export default async function AcademicoPage() {
-  const user = await currentUser();
-  // 1. Obtener el rol de los metadatos de Clerk
-  const role = (user?.publicMetadata?.role as string) || '';
-
-  // 2. Verificar permiso (usando un permiso específico de académico o profesor)
-  if (!hasPermission(role, "ver_grupos_propios") && !hasPermission(role, "ver_todos_profesores")) {
-    redirect('/no-autorizado');
-  }
-  const email = user?.emailAddresses[0]?.emailAddress ?? '';
-  const profile = await getEmployeeProfile(email);
-  const response = await getGruposPorProfesor(email);
+  const employee = await requirePageRole(['Administrador', 'Coordinador_Academico', 'Profesor']);
+  const profile = { name: employee.name };
+  const response = await getGruposPorProfesorCrm(employee.name);
   const grupos = response?.data ?? [];
 
   return (

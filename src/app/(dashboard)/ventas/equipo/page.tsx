@@ -1,6 +1,6 @@
 // src/app/(dashboard)/ventas/equipo/page.tsx
-import { currentUser } from '@clerk/nextjs/server';
-import { getAllLeads, getAllAsesores } from '@/lib/appsScript';
+import { requirePageRole } from '@/lib/authz';
+import { getAllLeadsCrm, getAllAsesoresCrm } from '@/lib/crmData';
 import { ReasignarSelector } from './ReasignarSelector';
 import Link from 'next/link';
 import { BotonAtrasDinamico } from '@/components/BotonAtrasDinamico';
@@ -11,12 +11,11 @@ function iniciales(nombre: string, apellido: string) {
 }
 
 export default async function EquipoPage() {
-  const user = await currentUser();
-  const email = user?.emailAddresses[0]?.emailAddress ?? '';
+  await requirePageRole(['Administrador', 'Gerente_Ventas']);
 
   const [leadsResponse, asesoresResponse] = await Promise.all([
-    getAllLeads(email),
-    getAllAsesores(email),
+    getAllLeadsCrm(),
+    getAllAsesoresCrm(),
   ]);
 
   const leads = leadsResponse?.data ?? [];
