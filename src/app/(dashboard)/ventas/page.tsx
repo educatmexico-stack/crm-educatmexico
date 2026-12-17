@@ -2,6 +2,7 @@
 import { requirePageRole } from '@/lib/authz';
 import { getAllLeadsByAgentCrm, getLogsActividadCrm } from '@/lib/crmData';
 import Link from 'next/link';
+import type { CrmLead, CrmLog } from '@/types/crm';
 
 // Función para determinar el color e ícono según las palabras clave de la descripción
 function obtenerEstiloLog(descripcion: string) {
@@ -26,7 +27,7 @@ function formatearFechaLog(fechaStr: string) {
     // Si viene como "dd/mm/yyyy, hh:mm:ss" intentamos extraer solo la hora o fecha corta
     const partes = fechaStr.split(',');
     return partes.length > 1 ? partes[0] + ' ' + partes[1].substring(0, 6) : fechaStr;
-  } catch (e) {
+  } catch {
     return fechaStr;
   }
 }
@@ -40,11 +41,11 @@ export default async function VentasPage() {
     getAllLeadsByAgentCrm(employee.name),
     getLogsActividadCrm(email, employee.role, 5),
   ]);
-  const todosLosLeads = response?.data ?? [];
-  const leads = todosLosLeads.filter((l: any) => l.Status !== 'Inscrito');
+  const todosLosLeads: CrmLead[] = response?.data ?? [];
+  const leads = todosLosLeads.filter((l: CrmLead) => l.Status !== 'Inscrito');
 
-  const pendientes = leads.filter((l: any) => l.Status !== 'Inscrito' && l.Status !== 'Descartado');
-  const inscritosEsteMes = todosLosLeads.filter((l: any) => {
+  const pendientes = leads.filter((l: CrmLead) => l.Status !== 'Inscrito' && l.Status !== 'Descartado');
+  const inscritosEsteMes = todosLosLeads.filter((l: CrmLead) => {
     if (l.Status !== 'Inscrito') return false;
     const fecha = new Date(l['Último_Contacto'] || l['Fecha']);
     const ahora = new Date();
@@ -155,7 +156,7 @@ export default async function VentasPage() {
                  No hay actividad reciente registrada en tu bitácora.
                </div>
             ) : (
-              logs.map((log: any, index: number) => {
+              logs.map((log: CrmLog, index: number) => {
                 const estilo = obtenerEstiloLog(log.Descripcion);
                 return (
                   <div key={index} className="relative pl-6">

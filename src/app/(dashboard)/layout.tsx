@@ -2,6 +2,8 @@
 import { UserButton, SignOutButton } from '@clerk/nextjs';
 import { requireAuthenticatedEmployee } from '@/lib/authz';
 import Image from 'next/image';
+import Link from 'next/link';
+import { DashboardNav } from '@/components/DashboardNav';
 
 const ROLE_LABELS: Record<string, string> = {
   Administrador: 'Administración',
@@ -44,8 +46,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
       <header className="sticky top-0 z-50 bg-white/80 backdrop-blur-xl border-b border-slate-200">
         <div className="container mx-auto max-w-7xl px-6 flex justify-between items-center py-3">
           
-          {/* Logo - AQUÍ ESTÁ EL CAMBIO */}
-          <div className="flex items-center gap-3 select-none">
+          {/* Logo */}
+          <Link href="/" className="flex items-center gap-3 select-none hover:opacity-90 transition-opacity">
             {/* Asegúrate de tener logo.png en tu carpeta /public */}
             <Image 
               src="/assets/img/logo.png" 
@@ -58,7 +60,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
             <span className="bg-blue-600 text-white text-xs font-bold px-2 py-0.5 rounded-md tracking-wide">
               Portal
             </span>
-          </div>
+          </Link>
           
           {/* Menú de Usuario */}
           <div className="flex items-center gap-4">
@@ -79,16 +81,12 @@ export default async function DashboardLayout({ children }: { children: React.Re
               </div>
 
               {/* Menú desplegable claro */}
-              <div className="absolute right-0 mt-2 w-56 bg-white border border-slate-100 rounded-2xl shadow-[0_15px_40px_-15px_rgba(0,0,0,0.15)] opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-300 transform origin-top-right translate-y-2 group-hover:translate-y-0 z-50">
+              <div className="absolute right-0 mt-2 w-60 bg-white border border-slate-100 rounded-2xl shadow-[0_15px_40px_-15px_rgba(0,0,0,0.15)] opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-300 transform origin-top-right translate-y-2 group-hover:translate-y-0 z-50">
                 <div className="p-2 space-y-1">
-                  <a href="#" className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:text-blue-700 hover:bg-blue-50 transition-all">
-                    <i className="fa-solid fa-user-circle text-slate-400 text-[16px] w-5 text-center"></i> 
-                    Perfil
-                  </a>
-                  <a href="#" className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-slate-600 hover:text-blue-700 hover:bg-blue-50 transition-all">
-                    <i className="fa-solid fa-cog text-slate-400 text-[16px] w-5 text-center"></i> 
-                    Configuración
-                  </a>
+                  <div className="px-3 py-2">
+                    <p className="text-xs font-bold text-slate-900 truncate">{employee.name}</p>
+                    <p className="text-[11px] text-slate-500 truncate">{employee.email}</p>
+                  </div>
                   <div className="h-px w-full bg-slate-100 my-1"></div>
                   <SignOutButton redirectUrl="/sign-in">
                     <button className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-red-600 hover:text-red-700 hover:bg-red-50 transition-all text-left">
@@ -104,10 +102,15 @@ export default async function DashboardLayout({ children }: { children: React.Re
         </div>
       </header>
 
-      {/* Contenedor Principal */}
-      <main className="container mx-auto max-w-7xl px-6 py-10">
-        {children}
-      </main>
+      {/* Contenedor Principal con Navegación Lateral */}
+      <div className="flex flex-col lg:flex-row min-h-[calc(100vh-61px)]">
+        <DashboardNav role={employee.role} />
+        <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 py-8">
+          <div className="max-w-7xl mx-auto">
+            {children}
+          </div>
+        </main>
+      </div>
       
     </div>
   );

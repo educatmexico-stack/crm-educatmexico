@@ -2,6 +2,7 @@
 import { requireAuthenticatedEmployee } from '@/lib/authz';
 import { getLeadsByAgentCrm, getLogsActividadCrm } from '@/lib/crmData';
 import Link from 'next/link';
+import type { CrmLead, CrmLog } from '@/types/crm';
 
 // Diccionarios de rutas y etiquetas según el rol
 const RUTA_POR_ROL: Record<string, string> = {
@@ -26,7 +27,7 @@ function formatearTiempoLog(fechaStr: string) {
   try {
     const partes = fechaStr.split(',');
     return partes.length > 1 ? partes[0] + ' ' + partes[1].substring(0, 6) : fechaStr;
-  } catch (e) {
+  } catch {
     return fechaStr;
   }
 }
@@ -65,9 +66,9 @@ export default async function DashboardHome() {
   ]);
 
   const leadsActivos = (leadsRes?.data || []).filter(
-    (l: any) => l.Status !== 'Inscrito' && l.Status !== 'Descartado'
+    (l: CrmLead) => l.Status !== 'Inscrito' && l.Status !== 'Descartado'
   ).length;
-  const logs = (logsRes?.data || []).slice(0, 3);
+  const logs: CrmLog[] = (logsRes?.data || []).slice(0, 3);
 
   // Obtener fecha y hora formateada para el Estado del Sistema
   const dateOptions: Intl.DateTimeFormatOptions = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
@@ -185,7 +186,7 @@ export default async function DashboardHome() {
                  Todo tranquilo. No hay actividad reciente.
                </div>
             ) : (
-              logs.map((log: any, index: number) => {
+              logs.map((log: CrmLog, index: number) => {
                 const estilo = obtenerEstiloLog(log.Descripcion);
                 return (
                   <div key={index} className="flex flex-col sm:flex-row sm:items-center justify-between p-3 rounded-xl border border-slate-50 hover:bg-slate-50 transition-colors gap-3">
@@ -218,9 +219,15 @@ export default async function DashboardHome() {
           </div>
 
           <div className="mt-6 pt-4 border-t border-slate-100">
-            <Link href={rolCrudo === 'Asesor' || rolCrudo === 'Gerente_Ventas' ? "/ventas/actividad" : "#"} className="text-xs font-bold text-blue-600 hover:text-blue-700 inline-flex items-center gap-1">
-              Ver toda la actividad <i className="fa-solid fa-arrow-right text-[10px]"></i>
-            </Link>
+            {rolCrudo === 'Asesor' || rolCrudo === 'Gerente_Ventas' || rolCrudo === 'Administrador' ? (
+              <Link href="/ventas/actividad" className="text-xs font-bold text-blue-600 hover:text-blue-700 inline-flex items-center gap-1">
+                Ver toda la actividad <i className="fa-solid fa-arrow-right text-[10px]"></i>
+              </Link>
+            ) : (
+              <Link href={rutaModulo} className="text-xs font-bold text-blue-600 hover:text-blue-700 inline-flex items-center gap-1">
+                Ir a mi panel <i className="fa-solid fa-arrow-right text-[10px]"></i>
+              </Link>
+            )}
           </div>
         </div>
 
@@ -264,28 +271,81 @@ export default async function DashboardHome() {
                   <i className="fa-solid fa-chevron-right text-xs text-slate-300 group-hover:text-blue-500 transition-colors"></i>
                 </Link>
               </>
-            ) : (
-              // Acciones genéricas para Profesores/Admin (por ahora)
+            ) : rolCrudo === 'Administrador' ? (
               <>
-                <button className="flex items-center justify-between w-full p-3.5 rounded-xl border border-slate-100 bg-white hover:bg-slate-50 transition-all shadow-sm group">
+                <Link href="/admin/finanzas" className="flex items-center justify-between w-full p-3.5 rounded-xl border border-slate-100 bg-white hover:bg-slate-50 hover:border-blue-200 transition-all shadow-sm group">
                   <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center text-sm">
+                    <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center text-sm group-hover:bg-emerald-100 transition-colors">
+                      <i className="fa-solid fa-hand-holding-dollar"></i>
+                    </div>
+                    <span className="text-sm font-semibold text-slate-700 group-hover:text-blue-700 transition-colors">Control de cobranza</span>
+                  </div>
+                  <i className="fa-solid fa-chevron-right text-xs text-slate-300 group-hover:text-blue-500 transition-colors"></i>
+                </Link>
+
+                <Link href="/admin/alumnos" className="flex items-center justify-between w-full p-3.5 rounded-xl border border-slate-100 bg-white hover:bg-slate-50 hover:border-blue-200 transition-all shadow-sm group">
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center text-sm group-hover:bg-blue-100 transition-colors">
+                      <i className="fa-solid fa-address-book"></i>
+                    </div>
+                    <span className="text-sm font-semibold text-slate-700 group-hover:text-blue-700 transition-colors">Directorio estudiantil</span>
+                  </div>
+                  <i className="fa-solid fa-chevron-right text-xs text-slate-300 group-hover:text-blue-500 transition-colors"></i>
+                </Link>
+
+                <Link href="/admin/encuestas" className="flex items-center justify-between w-full p-3.5 rounded-xl border border-slate-100 bg-white hover:bg-slate-50 hover:border-blue-200 transition-all shadow-sm group">
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center text-sm group-hover:bg-amber-100 transition-colors">
+                      <i className="fa-solid fa-star-half-stroke"></i>
+                    </div>
+                    <span className="text-sm font-semibold text-slate-700 group-hover:text-blue-700 transition-colors">Resultados de encuestas</span>
+                  </div>
+                  <i className="fa-solid fa-chevron-right text-xs text-slate-300 group-hover:text-blue-500 transition-colors"></i>
+                </Link>
+              </>
+            ) : rolCrudo === 'Coordinador_Academico' ? (
+              <>
+                <Link href="/academico/coordinacion" className="flex items-center justify-between w-full p-3.5 rounded-xl border border-slate-100 bg-white hover:bg-slate-50 hover:border-blue-200 transition-all shadow-sm group">
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center text-sm group-hover:bg-amber-100 transition-colors">
+                      <i className="fa-solid fa-sitemap"></i>
+                    </div>
+                    <span className="text-sm font-semibold text-slate-700 group-hover:text-blue-700 transition-colors">Coordinación académica</span>
+                  </div>
+                  <i className="fa-solid fa-chevron-right text-xs text-slate-300 group-hover:text-blue-500 transition-colors"></i>
+                </Link>
+
+                <Link href="/admin/alumnos" className="flex items-center justify-between w-full p-3.5 rounded-xl border border-slate-100 bg-white hover:bg-slate-50 hover:border-blue-200 transition-all shadow-sm group">
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center text-sm group-hover:bg-blue-100 transition-colors">
+                      <i className="fa-solid fa-address-book"></i>
+                    </div>
+                    <span className="text-sm font-semibold text-slate-700 group-hover:text-blue-700 transition-colors">Directorio estudiantil</span>
+                  </div>
+                  <i className="fa-solid fa-chevron-right text-xs text-slate-300 group-hover:text-blue-500 transition-colors"></i>
+                </Link>
+
+                <Link href="/academico" className="flex items-center justify-between w-full p-3.5 rounded-xl border border-slate-100 bg-white hover:bg-slate-50 hover:border-blue-200 transition-all shadow-sm group">
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center text-sm group-hover:bg-emerald-100 transition-colors">
+                      <i className="fa-solid fa-chalkboard-user"></i>
+                    </div>
+                    <span className="text-sm font-semibold text-slate-700 group-hover:text-blue-700 transition-colors">Ver clases</span>
+                  </div>
+                  <i className="fa-solid fa-chevron-right text-xs text-slate-300 group-hover:text-blue-500 transition-colors"></i>
+                </Link>
+              </>
+            ) : (
+              <>
+                <Link href="/academico" className="flex items-center justify-between w-full p-3.5 rounded-xl border border-slate-100 bg-white hover:bg-slate-50 hover:border-blue-200 transition-all shadow-sm group">
+                  <div className="flex items-center gap-3">
+                    <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center text-sm group-hover:bg-amber-100 transition-colors">
                       <i className="fa-solid fa-users-rectangle"></i>
                     </div>
-                    <span className="text-sm font-semibold text-slate-700">Ver mis grupos</span>
+                    <span className="text-sm font-semibold text-slate-700 group-hover:text-blue-700 transition-colors">Ver mis grupos</span>
                   </div>
-                  <i className="fa-solid fa-chevron-right text-xs text-slate-300 group-hover:text-slate-500 transition-colors"></i>
-                </button>
-                
-                <button className="flex items-center justify-between w-full p-3.5 rounded-xl border border-slate-100 bg-white hover:bg-slate-50 transition-all shadow-sm group">
-                  <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center text-sm">
-                      <i className="fa-solid fa-calendar-check"></i>
-                    </div>
-                    <span className="text-sm font-semibold text-slate-700">Asistencias</span>
-                  </div>
-                  <i className="fa-solid fa-chevron-right text-xs text-slate-300 group-hover:text-slate-500 transition-colors"></i>
-                </button>
+                  <i className="fa-solid fa-chevron-right text-xs text-slate-300 group-hover:text-blue-500 transition-colors"></i>
+                </Link>
               </>
             )}
           </div>

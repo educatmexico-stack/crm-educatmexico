@@ -3,6 +3,7 @@ import 'server-only';
 import { FieldValue } from 'firebase-admin/firestore';
 import { COLLECTIONS, getDb } from '@/lib/firebaseAdmin';
 import { appendActivityLog } from '@/lib/db/catalogs';
+import type { Rol } from '@/types/crm';
 import type { LeadDoc, StudentAddress, StudentDoc } from '@/types/firestore';
 
 export async function getStudentsDirectoryFromDb(limitCount = 500): Promise<StudentDoc[]> {
@@ -143,4 +144,150 @@ export async function enrollStudentFromLeadInDb(params: {
   });
 
   return { student };
+}
+
+export async function reportStudentAbsenceAlertInDb(params: {
+  studentId: string;
+  actorEmail: string;
+  actorName: string;
+  actorRole: Rol;
+}): Promise<{ ok: boolean; message: string; consecutiveAbsences?: number }> {
+  const db = getDb();
+  const ref = db.collection(COLLECTIONS.students).doc(params.studentId.trim());
+  const snap = await ref.get();
+  if (!snap.exists) return { ok: false, message: 'Alumno no encontrado.' };
+
+  const student = snap.data() as StudentDoc;
+  const nextAbsences = (Number(student.consecutiveAbsences) || 0) + 1;
+  const now = new Date().toISOString();
+
+  await ref.update({
+    consecutiveAbsences: nextAbsences,
+    nextAction: 'Alerta de Retención (Inasistencias)',
+    updatedAt: now,
+  });
+
+  await appendActivityLog({
+    userEmail: params.actorEmail,
+    userName: params.actorName,
+    userRole: params.actorRole,
+    area: 'Administración',
+    description: `Inasistencia continua reportada para ${student.firstName} ${student.lastName} (${nextAbsences} faltas consecutivas).`,
+    entityId: student.id,
+  });
+
+  return {
+    ok: true,
+    message: `Falta registrada (${nextAbsences} consecutivas).`,
+    consecutiveAbsences: nextAbsences,
+  };
+}
+
+export async function advanceStudentModuleInDb(params: {
+  studentId: string;
+  actorEmail: string;
+  actorName: string;
+  actorRole: Rol;
+}): Promise<{ ok: boolean; message: string; nextModule?: string }> {
+  const db = getDb();
+  const ref = db.collection(COLLECTIONS.students).doc(params.studentId.trim());
+  const snap = await ref.get();
+  if (!snap.exists) return { ok: false, message: 'Alumno no encontrado.' };
+
+  const student = snap.data() as StudentDoc;
+  const actualRaw = String(student.currentModule || student.module || '1').trim();
+  const matchNum = actualRaw.match(/\d+/);
+  const nextModule = matchNum
+    ? String(Number(matchNum[0]) + 1)
+    : `${actualRaw} (Siguiente)`;
+
+  let nextEndDate = student.moduleEndDate || '';
+  if (nextEndDate) {
+    const parsed = new Date(nextEndDate);
+    if (!Number.isNaN(parsed.getTime())) {
+      parsed.setMonth(parsed.getMonth() + 1);
+      nextEndDate = parsed.toISOString().split('T')[0];
+    }
+  }
+
+  const now = new Date().toISOString();
+  await ref.update({
+    currentModule: nextModule,
+    moduleEndDate: nextEndDate,
+    consecutiveAbsences: 0,
+    updatedAt: now,
+  });
+
+  await appendActivityLog({
+    userEmail: params.actorEmail,
+    userName: params.actorName,
+    userRole: params.actorRole,
+    area: 'Administración',
+    description: `${student.firstName} ${student.lastName} avanzó al Módulo ${nextModule}.`,
+    entityId: student.id,
+  });
+
+  return {
+    ok: true,
+    message: `Alumno avanzado al Módulo ${nextModule}.`,
+    nextModule,
+  };
+}
+
+export async function updateStudentStatusInDb(params: {
+  studentId: string;
+  newStatus: string;
+  actorEmail: string;
+  actorName: string;
+  actorRole: Rol;
+}): Promise<{ ok: boolean; message: string }> {
+  const db = getDb();
+  const ref = db.collection(COLLECTIONS.students).doc(params.studentId.trim());
+  const now = new Date().toISOString();
+
+  const res = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) return { ok: false, message: 'Alumno no encontrado.', name: '' };
+
+    const student = snap.data() as StudentDoc;
+    const oldStatus = String(student.status || '').trim();
+    const newStatus = params.newStatus.trim();
+
+    tx.update(ref, {
+      status: newStatus,
+      updatedAt: now,
+    });
+
+    const wasActive = oldStatus.toLowerCase() === 'activo';
+    const isNowActive = newStatus.toLowerCase() === 'activo';
+    if (wasActive !== isNowActive) {
+      tx.set(
+        db.collection(COLLECTIONS.stats).doc('summary'),
+        {
+          activeStudents: FieldValue.increment(isNowActive ? 1 : -1),
+          updatedAt: now,
+        },
+        { merge: true }
+      );
+    }
+
+    return {
+      ok: true,
+      message: `Estatus actualizado a "${newStatus}".`,
+      name: `${student.firstName} ${student.lastName}`.trim(),
+    };
+  });
+
+  if (res.ok) {
+    await appendActivityLog({
+      userEmail: params.actorEmail,
+      userName: params.actorName,
+      userRole: params.actorRole,
+      area: 'Administración',
+      description: `Estatus de ${res.name} actualizado a "${params.newStatus}".`,
+      entityId: params.studentId,
+    });
+  }
+
+  return { ok: res.ok, message: res.message };
 }

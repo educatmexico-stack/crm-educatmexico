@@ -389,3 +389,38 @@ export async function generateEnrollmentLinkInDb(params: {
 
   return { ok: true, link: enrollLink, message: 'Link de inscripción generado correctamente' };
 }
+
+export async function updateLeadNextActionInDb(params: {
+  idLead: string;
+  nextAction: string;
+  actorEmail: string;
+  actorName: string;
+  actorRole: Rol;
+}): Promise<{ ok: boolean; message: string }> {
+  const db = getDb();
+  const leadRef = db.collection(COLLECTIONS.leads).doc(params.idLead.trim());
+  const snap = await leadRef.get();
+  if (!snap.exists) return { ok: false, message: 'Lead no encontrado' };
+
+  const lead = snap.data() as LeadDoc;
+  if (params.actorRole === 'Asesor' && lead.assignedAdvisorName.trim() !== params.actorName.trim()) {
+    return { ok: false, message: 'No autorizado para editar este lead' };
+  }
+
+  const now = new Date().toISOString();
+  await leadRef.update({
+    nextAction: params.nextAction.trim(),
+    updatedAt: now,
+  });
+
+  await appendActivityLog({
+    userEmail: params.actorEmail,
+    userName: params.actorName,
+    userRole: params.actorRole,
+    area: 'Ventas',
+    description: `Próxima acción actualizada para ${lead.firstName} ${lead.lastName}: "${params.nextAction.trim()}"`,
+    entityId: params.idLead,
+  });
+
+  return { ok: true, message: 'Próxima acción actualizada' };
+}

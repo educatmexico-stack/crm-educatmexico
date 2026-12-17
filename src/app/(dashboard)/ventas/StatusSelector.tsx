@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { actualizarStatusLead } from './actions';
 import { ConfirmModal } from '@/components/ConfirmModal';
@@ -41,15 +41,14 @@ export function StatusSelector({ idLead, statusActual }: { idLead: string; statu
   // Estados para el Portal y el menú
   const [isOpen, setIsOpen] = useState(false);
   const [dropdownStyles, setDropdownStyles] = useState<React.CSSProperties>({});
-  const [mounted, setMounted] = useState(false); // Para evitar errores de hidratación en Next.js
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
+  );
   
   const buttonRef = useRef<HTMLButtonElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
-
-  // Asegurarnos de que estamos en el cliente antes de usar el Portal
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   // Calcular la posición exacta del menú flotante
   useEffect(() => {

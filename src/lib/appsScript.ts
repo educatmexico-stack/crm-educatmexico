@@ -15,7 +15,7 @@ export function neutralizeSheetFormula(val: string, maxLen = 1000): string {
   return /^(?!')[\s]*[=+\-@\t\r]/.test(cleaned) ? `'${cleaned}` : cleaned;
 }
 
-async function postAppsScript<T = any>(
+async function postAppsScript<T = unknown>(
   payload: Record<string, unknown>,
   timeoutMs = 15000
 ): Promise<T | null> {

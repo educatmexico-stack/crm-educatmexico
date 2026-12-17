@@ -8,7 +8,6 @@ export function RegenerarBookletButton({ idAlumno }: { idAlumno: string }) {
   const [cargando, setCargando] = useState<'regenerar' | 'reenviar' | null>(null);
   const [modal, setModal] = useState<ModalState | null>(null);
   const [toast, setToast] = useState<{ tipo: 'success' | 'error'; mensaje: string } | null>(null);
-  const [blobUrl, setBlobUrl] = useState<string | null>(null);
 
   async function handleRegenerar() {
     setCargando('regenerar');
@@ -50,29 +49,29 @@ export function RegenerarBookletButton({ idAlumno }: { idAlumno: string }) {
     }
   }
 
-  useEffect(() => {
-    if (!modal?.pdfBase64) {
-      setBlobUrl(null);
-      return;
-    }
+  const blobUrl = useMemo(() => {
+    if (!modal?.pdfBase64 || typeof window === 'undefined') return null;
     try {
       const binStr = atob(modal.pdfBase64);
       const bytes = new Uint8Array(binStr.length);
       for (let i = 0; i < binStr.length; i++) bytes[i] = binStr.charCodeAt(i);
       const blob = new Blob([bytes], { type: 'application/pdf' });
-      const url = URL.createObjectURL(blob);
-      setBlobUrl(url);
-      return () => URL.revokeObjectURL(url);
+      return URL.createObjectURL(blob);
     } catch {
-      setBlobUrl(null);
+      return null;
     }
-  }, [modal?.pdfBase64]);
+  }, [modal]);
+
+  useEffect(() => {
+    if (!blobUrl) return;
+    return () => URL.revokeObjectURL(blobUrl);
+  }, [blobUrl]);
 
   const urlPrevisualizacion = useMemo(() => {
     if (blobUrl) return blobUrl;
     if (modal?.fileId) return `https://drive.google.com/file/d/${modal.fileId}/preview`;
     return null;
-  }, [blobUrl, modal?.fileId]);
+  }, [blobUrl, modal]);
 
   return (
     <>

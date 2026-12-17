@@ -3,13 +3,18 @@
 
 import { revalidatePath } from 'next/cache';
 import { authorizeAction } from '@/lib/authz';
-import { registerPaymentInDb } from '@/lib/db';
+import {
+  advanceStudentModuleInDb,
+  registerPaymentInDb,
+  reportStudentAbsenceAlertInDb,
+  updateStudentStatusInDb,
+} from '@/lib/db';
 import { getDirectorioAlumnosCrm, getHistorialPagosCrm } from '@/lib/crmData';
 
 export type ScriptResult = {
   status: 'success' | 'error';
   message?: string;
-  data?: any;
+  data?: unknown;
   [key: string]: unknown;
 };
 
@@ -93,5 +98,89 @@ export async function obtenerDirectorioAlumnos() {
   } catch (error) {
     console.error('Error obteniendo directorio desde Firestore:', error);
     return { status: 'error', data: [] };
+  }
+}
+
+export async function reportarInasistenciaAlumno(idAlumno: string): Promise<ScriptResult> {
+  const auth = await authorizeAction(['Administrador', 'Coordinador_Academico']);
+  if (!auth.ok) return auth.error;
+
+  const cleanId = String(idAlumno ?? '').trim().slice(0, 64);
+  if (!cleanId) return { status: 'error', message: 'Matrícula inválida.' };
+
+  try {
+    const res = await reportStudentAbsenceAlertInDb({
+      studentId: cleanId,
+      actorEmail: auth.employee.email,
+      actorName: auth.employee.name,
+      actorRole: auth.employee.role,
+    });
+    if (res.ok) {
+      revalidatePath('/admin/alumnos');
+      revalidatePath(`/admin/alumnos/${cleanId}`);
+      revalidatePath('/admin');
+      return { status: 'success', message: res.message };
+    }
+    return { status: 'error', message: res.message };
+  } catch (error) {
+    console.error('Error reportando inasistencia:', error);
+    return { status: 'error', message: 'No se pudo reportar la inasistencia.' };
+  }
+}
+
+export async function avanzarModuloAlumno(idAlumno: string): Promise<ScriptResult> {
+  const auth = await authorizeAction(['Administrador', 'Coordinador_Academico']);
+  if (!auth.ok) return auth.error;
+
+  const cleanId = String(idAlumno ?? '').trim().slice(0, 64);
+  if (!cleanId) return { status: 'error', message: 'Matrícula inválida.' };
+
+  try {
+    const res = await advanceStudentModuleInDb({
+      studentId: cleanId,
+      actorEmail: auth.employee.email,
+      actorName: auth.employee.name,
+      actorRole: auth.employee.role,
+    });
+    if (res.ok) {
+      revalidatePath('/admin/alumnos');
+      revalidatePath(`/admin/alumnos/${cleanId}`);
+      return { status: 'success', message: res.message, nextModule: res.nextModule };
+    }
+    return { status: 'error', message: res.message };
+  } catch (error) {
+    console.error('Error avanzando módulo:', error);
+    return { status: 'error', message: 'No se pudo avanzar de módulo.' };
+  }
+}
+
+export async function cambiarEstatusAlumno(
+  idAlumno: string,
+  nuevoEstatus: 'Activo' | 'En Pausa' | 'Inactivo' | 'Graduado'
+): Promise<ScriptResult> {
+  const auth = await authorizeAction(['Administrador', 'Coordinador_Academico']);
+  if (!auth.ok) return auth.error;
+
+  const cleanId = String(idAlumno ?? '').trim().slice(0, 64);
+  if (!cleanId || !nuevoEstatus) return { status: 'error', message: 'Parámetros inválidos.' };
+
+  try {
+    const res = await updateStudentStatusInDb({
+      studentId: cleanId,
+      newStatus: nuevoEstatus,
+      actorEmail: auth.employee.email,
+      actorName: auth.employee.name,
+      actorRole: auth.employee.role,
+    });
+    if (res.ok) {
+      revalidatePath('/admin/alumnos');
+      revalidatePath(`/admin/alumnos/${cleanId}`);
+      revalidatePath('/admin');
+      return { status: 'success', message: res.message };
+    }
+    return { status: 'error', message: res.message };
+  } catch (error) {
+    console.error('Error cambiando estatus del alumno:', error);
+    return { status: 'error', message: 'No se pudo actualizar el estatus.' };
   }
 }

@@ -10,6 +10,7 @@ import {
   generateEnrollmentLinkInDb,
   getActiveAdvisorsFromDb,
   reassignLeadInDb,
+  updateLeadNextActionInDb,
   updateLeadStatusInDb,
 } from '@/lib/db';
 
@@ -178,15 +179,17 @@ export async function generarLinkInscripcion(
   }
 }
 
-export async function enviarLinkPorCorreo(idLead: string) {
+export async function enviarLinkPorCorreo(idLead: string): Promise<ScriptResult> {
   const auth = await authorizeAction(VENTAS_ROLES);
   if (!auth.ok) return auth.error;
 
-  return fetchAppsScript({
+  const res = (await fetchAppsScript({
     action: 'enviar_link_email',
     email: auth.employee.email,
     id_lead: String(idLead ?? '').trim().slice(0, 64),
-  });
+  })) as ScriptResult | null;
+
+  return res ?? { status: 'error', message: 'No se pudo enviar el correo.' };
 }
 
 export async function crearLeadManual(datos: {
@@ -360,4 +363,84 @@ export async function reenviarDocumentoLead(idLead: string, tipo: 'brochure' | '
 
   if (result.status === 'success') revalidatePath(`/ventas/leads/${cleanId}`);
   return result;
+}
+
+export async function actualizarProximaAccionLead(
+  idLead: string,
+  proximaAccion: string
+): Promise<ScriptResult> {
+  const auth = await authorizeAction(VENTAS_ROLES);
+  if (!auth.ok) return auth.error;
+
+  const cleanId = String(idLead ?? '').trim().slice(0, 64);
+  const cleanAccion = String(proximaAccion ?? '').trim().slice(0, 200);
+  if (!cleanId) {
+    return { status: 'error', message: 'ID de lead inválido.' };
+  }
+
+  try {
+    const res = await updateLeadNextActionInDb({
+      idLead: cleanId,
+      nextAction: cleanAccion,
+      actorEmail: auth.employee.email,
+      actorName: auth.employee.name,
+      actorRole: auth.employee.role,
+    });
+
+    if (res.ok) {
+      revalidatePath('/ventas/bandeja');
+      revalidatePath(`/ventas/leads/${cleanId}`);
+      return { status: 'success', message: res.message };
+    }
+    return { status: 'error', message: res.message };
+  } catch (error) {
+    console.error('Error actualizando próxima acción:', error);
+    return { status: 'error', message: 'Error al guardar la próxima acción.' };
+  }
+}
+
+export async function reasignarLeadsMasivo(
+  idsLeads: string[],
+  nuevoAsesor: string
+): Promise<ScriptResult> {
+  const auth = await authorizeAction(['Administrador', 'Gerente_Ventas']);
+  if (!auth.ok) return auth.error;
+
+  const cleanIds = Array.from(
+    new Set((idsLeads ?? []).map((id) => String(id ?? '').trim().slice(0, 64)).filter(Boolean))
+  );
+  const cleanAsesor = String(nuevoAsesor ?? '').trim().slice(0, 120);
+
+  if (cleanIds.length === 0 || !cleanAsesor) {
+    return { status: 'error', message: 'Selecciona al menos un lead y un asesor.' };
+  }
+
+  try {
+    const advisors = await getActiveAdvisorsFromDb();
+    const matched = advisors.find((a) => a.nombre.trim() === cleanAsesor);
+
+    let actualizados = 0;
+    for (const idLead of cleanIds) {
+      const res = await reassignLeadInDb({
+        idLead,
+        newAdvisorName: cleanAsesor,
+        newAdvisorEmail: matched?.email,
+        actorEmail: auth.employee.email,
+        actorName: auth.employee.name,
+        actorRole: auth.employee.role,
+      });
+      if (res.ok) actualizados++;
+    }
+
+    revalidatePath('/ventas/equipo');
+    revalidatePath('/ventas/bandeja');
+
+    return {
+      status: 'success',
+      message: `${actualizados} de ${cleanIds.length} leads reasignados a ${cleanAsesor}.`,
+    };
+  } catch (error) {
+    console.error('Error en reasignación masiva:', error);
+    return { status: 'error', message: 'Error al reasignar los leads.' };
+  }
 }

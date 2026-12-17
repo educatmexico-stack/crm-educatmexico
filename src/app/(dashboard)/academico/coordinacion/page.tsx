@@ -1,63 +1,47 @@
 // src/app/(dashboard)/academico/coordinacion/page.tsx
 import { requirePageRole } from '@/lib/authz';
-import { getTodosProfesoresCrm } from '@/lib/crmData';
-
-interface ProfesorConGrupos {
-  profesor: string;
-  username: string;
-  grupos: { Grupo_ID: string; Idioma: string; Modulo: string | number }[];
-}
+import { getAllGroupsWithStudentsFromDb } from '@/lib/db';
+import { BotonAtrasDinamico } from '@/components/BotonAtrasDinamico';
+import { CoordinacionClient } from './CoordinacionClient';
 
 export default async function CoordinatorDashboard() {
   await requirePageRole(['Administrador', 'Coordinador_Academico']);
 
-  // 2. Ejecutamos la petición directo a Firestore
-  const response = await getTodosProfesoresCrm();
-  const profesores: ProfesorConGrupos[] = response?.data ?? [];
-  const gruposSinProfesor = 0; // pendiente: calcular cuando exista endpoint de grupos totales
+  const { groups, teachers } = await getAllGroupsWithStudentsFromDb();
 
   return (
-    <div className="p-8 max-w-7xl mx-auto">
-      <header className="mb-8">
-        <h1 className="text-3xl font-bold text-gray-900">Coordinación Académica</h1>
-        <p className="text-gray-500">Gestión de profesores y grupos</p>
+    <div className="bg-[#F8FAFC] min-h-[calc(100vh-4rem)] p-6 md:p-10 font-sans text-slate-800 w-full rounded-tl-3xl">
+      <BotonAtrasDinamico
+        labelAtras="Regresar al Portal"
+        rutaAtras="/"
+        labelMenu="Menú Principal"
+        rutaMenu="/"
+      />
+
+      <header className="mb-8 mt-4">
+        <h1 className="text-3xl font-bold text-slate-900">Coordinación Académica</h1>
+        <p className="text-slate-500 font-medium">
+          Gestión de grupos, asignación de profesores y seguimiento de asistencia
+        </p>
       </header>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-        <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
-          <h3 className="text-sm font-medium text-gray-500">Profesores Activos</h3>
-          <p className="text-3xl font-bold text-gray-900 mt-2">{profesores.length}</p>
-        </div>
-        <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
-          <h3 className="text-sm font-medium text-gray-500">Grupos Sin Profesor</h3>
-          <p className="text-3xl font-bold text-red-600 mt-2">{gruposSinProfesor}</p>
-        </div>
-        <div className="bg-white p-6 rounded-xl shadow-sm border border-gray-200">
-          <h3 className="text-sm font-medium text-gray-500">Evaluaciones Mensuales</h3>
-          <p className="text-3xl font-bold text-orange-600 mt-2">Pendiente</p>
-        </div>
-      </div>
-
-      <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-gray-50 text-gray-500 uppercase text-xs">
-            <tr>
-              <th className="p-4">Profesor</th>
-              <th className="p-4">Grupos asignados</th>
-            </tr>
-          </thead>
-          <tbody>
-            {profesores.map((p) => (
-              <tr key={p.username} className="border-t border-gray-100">
-                <td className="p-4 text-gray-900">{p.profesor}</td>
-                <td className="p-4 text-gray-500">
-                  {p.grupos.map((g) => `${g.Idioma} M${g.Modulo}`).join(", ") || "Sin grupos"}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <CoordinacionClient
+        groups={groups.map((g) => ({
+          id: g.id,
+          language: g.language,
+          module: g.module,
+          teacherName: g.teacherName,
+          classDays: g.classDays,
+          schedule: g.schedule,
+          modality: g.modality,
+          students: g.students.map((s) => ({
+            id: s.id,
+            firstName: s.firstName,
+            lastName: s.lastName,
+          })),
+        }))}
+        teachers={teachers}
+      />
     </div>
   );
 }

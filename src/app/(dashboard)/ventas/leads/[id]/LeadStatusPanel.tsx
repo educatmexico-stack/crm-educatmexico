@@ -1,7 +1,7 @@
 // src/app/(dashboard)/ventas/leads/[id]/LeadStatusPanel.tsx
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useMemo, useState } from 'react';
 import {
   actualizarStatusLead,
   generarLinkInscripcion,
@@ -73,6 +73,9 @@ export function LeadStatusPanel({
 
   const [copiado, setCopiado] = useState(false);
   const [enviado, setEnviado] = useState(false);
+  const [tabActivo, setTabActivo] = useState<'seguimiento' | 'inscripcion'>(
+    statusInicial === 'Listo para inscribir' ? 'inscripcion' : 'seguimiento'
+  );
 
   const [diasSeleccionados, setDiasSeleccionados] = useState<string[]>([]);
   const [horaInicio, setHoraInicio] = useState('');
@@ -84,22 +87,24 @@ export function LeadStatusPanel({
   const [fechaInicio, setFechaInicio] = useState('');
   const [fechaTermino, setFechaTermino] = useState('');
 
-  const [precioBase, setPrecioBase] = useState<number>(0);
   const [porcentajeDescuento, setPorcentajeDescuento] = useState<number>(0);
   const [precioFinalCustom, setPrecioFinalCustom] = useState<string>('');
-const [precioRenovacion, setPrecioRenovacion] = useState<string>('');
+  const [precioRenovacion, setPrecioRenovacion] = useState<string>('');
 
   const habilitado = status === 'Listo para inscribir';
 
-  useEffect(() => {
-    const planEncontrado = planesDisponibles.find(p => p.nombre === planSeleccionado);
-    if (planEncontrado) {
-      const precioNum = Number(String(planEncontrado.precioOferta).replace(/[^0-9.-]+/g, ""));
-      setPrecioBase(isNaN(precioNum) ? 0 : precioNum);
-      setPorcentajeDescuento(0);
-      setPrecioFinalCustom('');
-    }
+  const precioBase = useMemo(() => {
+    const planEncontrado = planesDisponibles.find((p) => p.nombre === planSeleccionado);
+    if (!planEncontrado) return 0;
+    const precioNum = Number(String(planEncontrado.precioOferta).replace(/[^0-9.-]+/g, ''));
+    return Number.isNaN(precioNum) ? 0 : precioNum;
   }, [planSeleccionado, planesDisponibles]);
+
+  function handleSelectPlan(nombrePlan: string) {
+    setPlanSeleccionado(nombrePlan);
+    setPorcentajeDescuento(0);
+    setPrecioFinalCustom('');
+  }
 
   const precioFinalCalculado = precioBase - (precioBase * (porcentajeDescuento / 100));
   const precioFinalAMostrar = precioFinalCustom !== '' ? precioFinalCustom : precioFinalCalculado;
@@ -197,35 +202,84 @@ const [precioRenovacion, setPrecioRenovacion] = useState<string>('');
         onCancelar={() => setModalPendiente(null)}
       />
 
-      <div className="flex flex-wrap items-center justify-between gap-4 mb-6 pb-4 border-b border-slate-100">
+      <div className="flex flex-wrap items-center justify-between gap-4 mb-4 pb-4 border-b border-slate-100">
         <div>
           <h2 className="text-lg font-bold text-slate-800 flex items-center gap-2">
-            <i className="fa-solid fa-link text-slate-400"></i>
-            Datos para generar el link
+            <i className="fa-solid fa-sliders text-slate-400"></i>
+            Gestión e Inscripción
           </h2>
-          {cursoInteres && <p className="text-sm text-slate-500 mt-1">Curso de interés: <span className="font-medium text-slate-700">{cursoInteres}</span></p>}
+          {(cursoInteres || nivelAlumno) && (
+            <p className="text-sm text-slate-500 mt-1">
+              {cursoInteres && (
+                <>Curso de interés: <span className="font-medium text-slate-700">{cursoInteres}</span></>
+              )}
+              {nivelAlumno && (
+                <span className="ml-2 inline-block px-2 py-0.5 rounded bg-blue-50 text-blue-700 text-xs font-semibold">
+                  Nivel {nivelAlumno}
+                </span>
+              )}
+            </p>
+          )}
         </div>
 
-        <div className="flex items-center gap-3">
-          <label className="text-xs text-slate-500 font-medium uppercase tracking-wider">Status</label>
+        <div className="flex items-center gap-2 bg-slate-100 p-1 rounded-xl border border-slate-200">
+          <button
+            type="button"
+            onClick={() => setTabActivo('seguimiento')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+              tabActivo === 'seguimiento'
+                ? 'bg-white text-slate-900 shadow-sm'
+                : 'text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            Seguimiento y Estatus
+          </button>
+          <button
+            type="button"
+            onClick={() => setTabActivo('inscripcion')}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+              tabActivo === 'inscripcion'
+                ? 'bg-white text-slate-900 shadow-sm'
+                : 'text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            Acuerdo y Link
+          </button>
+        </div>
+      </div>
+
+      {tabActivo === 'seguimiento' && (
+        <div className="bg-slate-50 border border-slate-100 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Estatus actual del embudo</p>
+            <p className="text-sm text-slate-600">
+              {status === 'Listo para inscribir'
+                ? 'El prospecto está listo. Cambia a la pestaña "Acuerdo y Link" para generar su enlace.'
+                : 'Actualiza la etapa del prospecto conforme avanza tu seguimiento.'}
+            </p>
+          </div>
           <select
             value={status}
             disabled={cargando}
-            onChange={(e) => handleChangeStatus(e.target.value)}
-            className="border border-slate-200 bg-slate-50 text-slate-700 text-sm px-4 py-2 rounded-lg cursor-pointer hover:bg-slate-100 transition focus:outline-none focus:ring-2 focus:ring-blue-500"
+            onChange={(e) => {
+              const val = e.target.value;
+              handleChangeStatus(val);
+              if (val === 'Listo para inscribir') setTabActivo('inscripcion');
+            }}
+            className="border border-slate-200 bg-white text-slate-800 font-semibold text-sm px-4 py-2.5 rounded-xl cursor-pointer hover:bg-slate-50 transition focus:outline-none focus:ring-2 focus:ring-blue-500 shrink-0"
           >
             {OPCIONES_STATUS.map((opcion) => (
               <option key={opcion} value={opcion}>{opcion}</option>
             ))}
           </select>
         </div>
-      </div>
+      )}
 
-      <div className={`transition-all duration-500 ease-out overflow-hidden ${habilitado ? 'max-h-[1500px] opacity-100' : 'max-h-16 opacity-70'}`}>
+      <div className={`${tabActivo === 'inscripcion' ? 'block' : 'hidden'} transition-all duration-300`}>
         {!habilitado && (
           <div className="flex items-center justify-center gap-2 text-sm text-slate-500 bg-slate-50 border border-slate-100 py-3 rounded-xl">
             <i className="fa-solid fa-lock"></i>
-            Cambia el estatus a "Listo para inscribir" para configurar los datos.
+            Cambia el estatus a &quot;Listo para inscribir&quot; para configurar los datos.
           </div>
         )}
 
@@ -300,7 +354,7 @@ const [precioRenovacion, setPrecioRenovacion] = useState<string>('');
                         planSeleccionado === plan.nombre ? 'bg-blue-50 border-blue-300 ring-1 ring-blue-300' : 'bg-white border-slate-200 hover:border-blue-200'
                       }`}>
                       <div className="flex items-center gap-3">
-                        <input type="radio" name="plan" checked={planSeleccionado === plan.nombre} onChange={() => setPlanSeleccionado(plan.nombre)} className="accent-blue-600 w-4 h-4" />
+                        <input type="radio" name="plan" checked={planSeleccionado === plan.nombre} onChange={() => handleSelectPlan(plan.nombre)} className="accent-blue-600 w-4 h-4" />
                         <div>
                           <p className="text-slate-800 text-sm font-bold">{plan.nombre}</p>
                           <p className="text-slate-500 text-xs">{plan.duracion}</p>

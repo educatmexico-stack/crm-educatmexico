@@ -4,7 +4,9 @@ import { getLeadByIdCrm, getPlanesPorCursoCrm } from '@/lib/crmData';
 import { NotaForm } from './NotaForm';
 import { BotonAtrasDinamico } from '@/components/BotonAtrasDinamico'; // NUEVO IMPORT
 import { LeadStatusPanel } from './LeadStatusPanel';
-import { LeadBrochureActions } from '@/components/LeadBrochureActions'; 
+import { LeadBrochureActions } from '@/components/LeadBrochureActions';
+import { ProximaAccionForm } from './ProximaAccionForm';
+import type { CrmLeadNote } from '@/types/crm'; 
 
 export default async function LeadDetallePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -69,17 +71,48 @@ export default async function LeadDetallePage({ params }: { params: Promise<{ id
             cursoInteres={lead.Curso}
           />
 
+          {/* Próxima Acción */}
+          <ProximaAccionForm idLead={lead.ID_Lead} accionInicial={lead.Próxima_Acción || ''} />
+
           {/* Historial de Notas */}
           <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">
             <h3 className="text-lg font-semibold text-slate-800 mb-4 flex items-center gap-2">
               <i className="fa-regular fa-clipboard text-slate-400"></i>
               Historial de notas
             </h3>
-            <div className="bg-slate-50 border border-slate-100 rounded-xl p-4 max-h-60 overflow-y-auto">
-              <pre className="text-slate-600 text-sm whitespace-pre-wrap font-sans">
-                {lead.Notas || 'Sin notas registradas.'}
-              </pre>
-            </div>
+            {Array.isArray(lead.notesList) && lead.notesList.length > 0 ? (
+              <div className="relative border-l-2 border-slate-100 ml-3 pl-5 space-y-4 max-h-72 overflow-y-auto pr-2">
+                {lead.notesList.map((nota: CrmLeadNote) => {
+                  const fecha = nota.createdAt
+                    ? new Date(nota.createdAt).toLocaleString('es-MX', {
+                        day: '2-digit',
+                        month: 'short',
+                        year: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })
+                    : '';
+                  return (
+                    <div key={nota.id} className="relative bg-slate-50 border border-slate-100 rounded-xl p-3.5">
+                      <span className="absolute -left-[27px] top-4 w-3 h-3 rounded-full bg-blue-500 ring-4 ring-white"></span>
+                      <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                        <span className="text-xs font-bold text-slate-800">
+                          {nota.authorName || nota.authorEmail || 'Asesor'}
+                        </span>
+                        <span className="text-[11px] font-medium text-slate-400">{fecha}</span>
+                      </div>
+                      <p className="text-sm text-slate-600 whitespace-pre-wrap">{nota.text}</p>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="bg-slate-50 border border-slate-100 rounded-xl p-4 max-h-60 overflow-y-auto">
+                <pre className="text-slate-600 text-sm whitespace-pre-wrap font-sans">
+                  {lead.Notas || 'Sin notas registradas.'}
+                </pre>
+              </div>
+            )}
           </div>  
           
           <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6">

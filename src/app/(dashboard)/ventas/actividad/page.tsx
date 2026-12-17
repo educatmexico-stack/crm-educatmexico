@@ -2,6 +2,7 @@
 import { requirePageRole } from '@/lib/authz';
 import { getLogsActividadCrm } from '@/lib/crmData';
 import { BotonAtrasDinamico } from '@/components/BotonAtrasDinamico';
+import type { CrmLog } from '@/types/crm';
 
 function obtenerEstiloLog(descripcion: string) {
   const desc = (descripcion || '').toLowerCase();
@@ -22,7 +23,7 @@ function formatearFechaLog(fechaStr: string) {
   try {
     const partes = fechaStr.split(',');
     return partes.length > 1 ? partes[0] + ' ' + partes[1].substring(0, 6) : fechaStr;
-  } catch (e) {
+  } catch {
     return fechaStr;
   }
 }
@@ -61,7 +62,7 @@ export default async function ActividadPage() {
               <p>No hay actividad registrada en tu bitácora.</p>
             </div>
           ) : (
-            logs.map((log: any, index: number) => {
+            logs.map((log: CrmLog, index: number) => {
               const estilo = obtenerEstiloLog(log.Descripcion);
               return (
                 <div key={index} className="relative pl-6 hover:bg-slate-50 p-2 rounded-lg transition-colors -ml-2">
