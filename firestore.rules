@@ -1,0 +1,12 @@
+rules_version = '2';
+
+// Toda lectura y escritura pasa exclusivamente por Next.js Server Components / Server Actions
+// usando Firebase Admin SDK (que omite estas reglas con credenciales de servidor).
+// Bloquear acceso directo desde el cliente protege 100% los datos del CRM.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
